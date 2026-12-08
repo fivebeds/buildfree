@@ -69,6 +69,8 @@ public static class Estimates
             var changed = estimate.Status != (EstimateStatus)r.Status;
             estimate.Status = (EstimateStatus)r.Status;
             estimate.UpdatedAt = DateTime.UtcNow;
+            // The office decided this one, so it no longer shows as the customer's answer.
+            if (changed) ClearResponse(estimate);
             if (changed) await Note(db, ctx, estimate, $"marked {Name(estimate.Kind)} #{estimate.Number} {estimate.Status.ToString().ToLowerInvariant()}");
             await db.SaveChangesAsync();
             return Results.Ok(View(estimate, items));
@@ -161,10 +163,34 @@ public static class Estimates
         return new
         {
             e.Id, e.ProjectId, e.Kind, e.Number, e.Title, e.Status, e.Notes, e.MarkupPercent, e.TaxPercent,
-            e.DaysAdded, e.CreatedAt, e.UpdatedAt,
+            e.DaysAdded, e.CreatedAt, e.UpdatedAt, e.RespondedBy, e.RespondedAt, e.ResponseNote,
             Items = t.Lines,
             t.Subtotal, t.Tax, t.Total, t.Cost, t.Profit, t.MarginPercent
         };
+    }
+
+    // What the customer sees in the homeowner portal: prices only, never the
+    // cost, markup, profit or line categories.
+    public static object CustomerView(Estimate e, IEnumerable<EstimateItem> source)
+    {
+        var t = Totals(e, source);
+        return new
+        {
+            e.Id, e.Kind, e.Number, e.Title, e.Status, e.Notes, e.TaxPercent, e.DaysAdded, e.UpdatedAt,
+            e.RespondedBy, e.RespondedAt, e.ResponseNote,
+            Items = t.Lines.Select(l => new { l.Description, l.Quantity, l.Unit, l.UnitPrice, l.Amount }).ToList(),
+            t.Subtotal, t.Tax, t.Total
+        };
+    }
+
+    public static decimal CustomerTotal(Estimate e, IEnumerable<EstimateItem> items) => Totals(e, items).Total;
+
+    public static void ClearResponse(Estimate e)
+    {
+        e.RespondedBy = null;
+        e.RespondedAt = null;
+        e.RespondedFrom = null;
+        e.ResponseNote = null;
     }
 
     // ---------- Contract ----------
@@ -196,8 +222,8 @@ public static class Estimates
 
     // ---------- Helpers ----------
 
-    static string Name(EstimateKind kind) => kind == EstimateKind.ChangeOrder ? "change order" : "estimate";
-    static string FeedKind(EstimateKind kind) => kind == EstimateKind.ChangeOrder ? "change-order" : "estimate";
+    public static string Name(EstimateKind kind) => kind == EstimateKind.ChangeOrder ? "change order" : "estimate";
+    public static string FeedKind(EstimateKind kind) => kind == EstimateKind.ChangeOrder ? "change-order" : "estimate";
     static string Label(Estimate e) => $"{Name(e.Kind)} #{e.Number} · {e.Title}";
 
     // Adds a line to the recent activity feed. Field crew don't see these.

@@ -229,6 +229,10 @@
   .viewer .meta p { margin: 0; }
   .viewer .bar2 { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
   .viewer .bar2 .spacer { flex: 1; }
+  .responded { margin: 0 0 16px; padding: 10px 14px; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--panel); }
+  .check { display: flex; gap: 8px; align-items: flex-start; font-weight: 400; font-size: 14px; }
+  .check input { width: auto; margin-top: 3px; }
+  .sharelink { font-family: "Geist Mono", ui-monospace, Consolas, monospace; font-size: 12px; word-break: break-all; }
   .estrow { display: flex; justify-content: space-between; align-items: center; gap: 12px; width: 100%; text-align: left; background: none; border: 0; border-top: 1px solid var(--line); padding: 10px 0; cursor: pointer; }
   .estrow:hover b { text-decoration: underline; text-underline-offset: 3px; }
   .estrow b { font-weight: 500; margin-right: 8px; }
@@ -379,7 +383,7 @@
     return data;
   }
 
-  function logout() { token = null; store.set(null); me = null; team = { members: [], invites: [] }; projects = []; clients = []; todos = []; selected = null; photos = []; estimates = []; changeOrders = []; contract = null; estimateOpen = null; invoices = []; billing = null; invoiceOpen = null; jobSchedule = []; clockEntry = null; clearPhotoCache(); render(); }
+  function logout() { token = null; store.set(null); me = null; team = { members: [], invites: [] }; projects = []; clients = []; todos = []; selected = null; photos = []; estimates = []; changeOrders = []; contract = null; estimateOpen = null; invoices = []; billing = null; invoiceOpen = null; jobSchedule = []; portalInfo = null; clockEntry = null; clearPhotoCache(); render(); }
 
   async function loadData() {
     let clock;
@@ -516,13 +520,14 @@
   let estimateOpen = null; // an estimate or change order id, "new", "new-co", or null
   let invoices = [], billing = null, invoiceOpen = null; // invoiceOpen: an invoice id, "new", or null
   let jobSchedule = [];
+  let portalInfo = null; // the job's customer portal settings (see portal-admin.js)
   const todayStr = () => new Date().toLocaleDateString("en-CA");
   const fmtDate = (d) => d ? new Date(d + "T00:00:00").toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" }) : "";
 
   async function refresh() {
     await loadData();
     const office = selected && canManage();
-    [logs, photos, estimates, changeOrders, contract, invoices, billing, jobSchedule] = selected
+    [logs, photos, estimates, changeOrders, contract, invoices, billing, jobSchedule, portalInfo] = selected
       ? await Promise.all([
           api("/api/projects/" + selected + "/logs").catch(() => []),
           api("/api/projects/" + selected + "/photos").catch(() => []),
@@ -531,8 +536,9 @@
           office ? api("/api/projects/" + selected + "/contract").catch(() => null) : null,
           office ? api("/api/projects/" + selected + "/invoices").catch(() => []) : [],
           office ? api("/api/projects/" + selected + "/billing").catch(() => null) : null,
-          api("/api/projects/" + selected + "/schedule").catch(() => [])])
-      : [[], [], [], [], null, [], null, []];
+          api("/api/projects/" + selected + "/schedule").catch(() => []),
+          office ? api("/api/projects/" + selected + "/portal").catch(() => null) : null])
+      : [[], [], [], [], null, [], null, [], null];
     render();
   }
   async function selectJob(id) { selected = id; estimateOpen = null; invoiceOpen = null; await refresh(); }
@@ -1057,6 +1063,7 @@
           canManage() ? estimatesPanel(p) : null,
           canManage() ? changeOrdersPanel(p) : null,
           canManage() ? invoicesPanel(p) : null,
+          canManage() ? portalPanel(p) : null,
           h("div", { class: "panel" }, h("h2", {}, "To-dos"), todoForm, todoErr,
             mine.length ? mine.map(t => todoRow(t)) : h("p", { class: "sub" }, "No to-dos yet.")),
           h("div", { class: "panel" }, h("h2", {}, "Photos (" + photos.length + ")"),
@@ -1305,5 +1312,6 @@
 <script src="estimates.js"></script>
 <script src="invoices.js"></script>
 <script src="time.js"></script>
+<script src="portal-admin.js"></script>
 </body>
 </html>

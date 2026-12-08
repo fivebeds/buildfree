@@ -1,0 +1,54 @@
+# Puts BuildFree online on Render (https://render.com) in one step: the app,
+# a PostgreSQL database, a 5 GB disk for photos, a random Jwt__Key and the
+# proxy setting, all connected.
+#
+# 1. Sign up at render.com with the GitHub account that owns this repository
+#    and let Render see the buildfree repository.
+# 2. New > Blueprint > pick this repository > Apply. Render asks for a card
+#    because these are paid sizes.
+# 3. When the first deploy finishes, open the https://buildfree-....onrender.com
+#    address Render shows and sign up. Whoever signs up first owns that company.
+#
+# About $14.50 a month: $7 app, $6 database, about $1.25 for the photo disk and
+# a little for database storage. The free sizes don't work for real use: a free
+# app sleeps after 15 minutes and loses photos, and a free database is deleted
+# after 30 days.
+#
+# After that, Render deploys main by itself whenever GitHub's checks pass. With
+# a disk attached, each deploy takes the app offline for about a minute. The
+# database is upgraded on startup. For your own address (like app.chcorg.net),
+# use the service's Settings > Custom Domains. The README's "Going online"
+# section explains every setting.
+
+services:
+  - type: web
+    name: buildfree
+    runtime: docker
+    dockerfilePath: ./Dockerfile
+    region: oregon
+    plan: 0.5c-512mb          # Render's Starter size: always on (the free size sleeps and loses photos)
+    branch: main
+    autoDeployTrigger: checksPass   # only goes live once GitHub's checks pass on main
+    healthCheckPath: /api/health
+    disk:
+      name: photos
+      mountPath: /data          # photos are saved in /data/photos (see Dockerfile)
+      sizeGB: 5                 # about 15,000 phone photos; can be raised later, never lowered
+    envVars:
+      - key: DATABASE_URL
+        fromDatabase:
+          name: buildfree-db
+          property: connectionString
+      - key: Jwt__Key
+        generateValue: true     # a random secret made once by Render; keep it (changing it logs everyone out)
+      - key: Proxy__TrustForwardedHeaders
+        value: "true"
+
+databases:
+  - name: buildfree-db
+    plan: 0.1c-256mb            # Render's smallest paid database (the free one is deleted after 30 days)
+    region: oregon
+    postgresMajorVersion: "16"
+    databaseName: buildfree
+    user: buildfree
+    diskSizeGB: 1               # plenty for text records; can be raised later, never lowered

@@ -21,5 +21,9 @@ RUN mkdir -p /data/photos && chown "$APP_UID" /data/photos
 ENV ASPNETCORE_HTTP_PORTS=8080 \
     Photos__Path=/data/photos
 EXPOSE 8080
-USER $APP_UID
-ENTRYPOINT ["dotnet", "BuildFree.Api.dll"]
+# The container starts as root only long enough to hand the photo folder to
+# the app's limited user (a host's disk at /data is owned by root), then runs
+# the app as that user. See docker-start.sh.
+COPY docker-start.sh /usr/local/bin/docker-start.sh
+RUN chmod 755 /usr/local/bin/docker-start.sh
+ENTRYPOINT ["/usr/local/bin/docker-start.sh"]

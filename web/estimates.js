@@ -181,6 +181,9 @@ function estimateEditor(p) {
           const out = await api("/api/estimates/" + saved.id + "/copy", "POST"); estimateOpen = out.id; await refresh();
         }) }, "Copy"),
         saved && h("button", { class: "btn ghost", type: "button", onclick: () => confirmDelete("Delete " + noun.toLowerCase() + " #" + saved.number + "? This can’t be undone.", "/api/estimates/" + saved.id, () => { estimateOpen = null; }) }, "Delete"))),
+    saved && saved.respondedBy ? h("p", { class: "responded" }, (saved.status === 2 ? "Approved" : "Declined") + " by " + saved.respondedBy + " in the customer portal on " +
+      new Date(saved.respondedAt).toLocaleString(undefined, { month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit" }) +
+      (saved.responseNote ? ": “" + saved.responseNote + "”" : ".")) : null,
     locked ? h("p", { class: "sub" }, "This " + noun.toLowerCase() + " is approved, so it’s locked. Make a copy to change it.") : null,
     isCO && !saved && contract && contract.original == null ? h("p", { class: "sub" }, "Tip: approve the job’s estimate first, so this change adds to the original contract.") : null,
     h("div", { class: "estgrid" },

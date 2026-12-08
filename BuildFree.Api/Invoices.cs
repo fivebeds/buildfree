@@ -224,6 +224,27 @@ public static class Invoices
         };
     }
 
+    // What the customer sees in the homeowner portal: the lines, the payments
+    // received (amount, date and method) and the balance.
+    public static object CustomerView(Invoice i, IEnumerable<InvoiceLine> lines, IEnumerable<Payment> payments)
+    {
+        var lineList = lines.OrderBy(l => l.Position).Select(l => new { l.Description, l.Amount }).ToList();
+        var paymentList = payments.OrderBy(p => p.Date).ThenBy(p => p.CreatedAt)
+            .Select(p => new { p.Amount, p.Date, p.Method }).ToList();
+        var total = lineList.Sum(l => l.Amount);
+        var paid = paymentList.Sum(p => p.Amount);
+        return new
+        {
+            i.Id, i.Number, i.Title, i.IssueDate, i.DueDate, i.Notes,
+            Lines = lineList,
+            Payments = paymentList,
+            Total = total,
+            Paid = paid,
+            Balance = total - paid,
+            State = State(i, total, paid)
+        };
+    }
+
     // ---------- Helpers ----------
 
     static string Label(Invoice i) => $"invoice #{i.Number} · {i.Title}";

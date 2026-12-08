@@ -10,11 +10,11 @@ I'm building it in public while I learn to code. Weekly notes live in the `devlo
 
 ## Milestone 1
 
-Sign up and log in, create clients and projects, and post daily logs with job photos. Good enough to run on one real job. All of this works now: sign up, log in, clients, jobs, daily logs with photos, to-dos, team members with roles, estimates, change orders, invoices with payments, a schedule, a time clock with timesheets, and a customer portal where homeowners follow the job and approve estimates and change orders online.
+Sign up and log in, create clients and projects, and post daily logs with job photos. Good enough to run on one real job. All of this works now: sign up, log in, clients, jobs, daily logs with photos, to-dos, team members with roles, estimates, change orders, invoices with payments, a schedule, a time clock with timesheets, and a customer portal where homeowners follow the job and approve estimates and change orders online. The app works in English or Spanish, installs on a phone's home screen, and keeps working on job sites with bad signal.
 
 ## Later
 
-Online payments, email notifications, and QuickBooks export.
+Email (including "Forgot password?" for owners), online payments, and QuickBooks export.
 
 ## Stack
 
@@ -160,7 +160,26 @@ The Time tab shows a week of time, Monday to Sunday: your own, or for the owner 
 
 The owner and office see who's on the clock now, add time someone forgot, fix mistakes (fixed time is marked "edited"), approve each person's week and download the week as a CSV file for payroll. Approved time is locked until it's unapproved. Days and weeks are Pacific time, and a whole shift counts on the day it started. Field crew see only their own time and can't change it after clocking out; the office fixes it.
 
+Clocking in or out on a phone without signal is saved on the phone and sent when signal comes back, with the time it really happened (see "Phone app and bad signal"). The API accepts that time if it's not in the future and no more than 3 days old, comes after the clock-in it closes, and isn't before the person's last clock-out. Anything older is for the office to add by hand.
+
 Time is a payroll record, so it stays when a job is deleted (it keeps the job's name) and when someone leaves the team (if they were on the clock, they're clocked out then). Clocking in and out, fixes and approvals show in the office's activity feed, not the field crew's.
+
+## Phone app and bad signal
+
+BuildFree is a web app that installs like a phone app: on an iPhone, open it in Safari, tap Share, then "Add to Home Screen"; on Android, open it in Chrome, tap the ⋮ menu, then "Install app". It then opens full screen with its own icon. This needs the site on https, so it works once BuildFree is online (or on `localhost` while testing).
+
+On a job site with bad signal or none:
+
+- The app still opens (`web/sw.js` keeps a copy of the app's own files) and shows what the person saw the last time they had signal. Those copies are kept separately for each login and cleared when someone logs in on the device.
+- Daily logs with photos, to-dos, checking off to-dos, and clocking in, out or switching jobs are saved in an outbox on the device (`web/offline.js`). They show right away, marked "waiting to send", and are sent in the same order as soon as signal comes back. Something made offline (a log, then photos on it) gets its real id when it's sent.
+- A bar at the bottom says when the app is offline and how many changes are waiting, then "All saved changes were sent." If the API turns something down when it's finally sent, the bar says what and why.
+- Estimates, invoices, the schedule and the team still need a connection.
+
+The app icons are kept in `web/icons` as text (`.b64`) and turned back into images when the Docker image is built.
+
+## English and Spanish
+
+The app has an EN/ES switch and remembers the choice on each device (`web/i18n.js`). The Spanish text covers the app's screens, buttons and messages, including the customer portal; what people type (job names, notes, line items) stays as they wrote it. Have a native Spanish speaker review the wording before promoting it widely.
 
 ## Customer portal
 
@@ -216,7 +235,7 @@ It needs `curl` and `jq`. GitHub runs it automatically on every pull request (se
 
 ## Database migrations
 
-Until the project has a migration, the API creates its tables directly on startup. That's fine on your computer, but it can't change tables later without losing data, so the first migration has to exist before BuildFree goes online. After that, the API upgrades the database on startup and keeps existing data.
+The project has migrations (in `BuildFree.Api/Migrations`), so the API upgrades the database on startup and keeps existing data. Every change to the data model needs a new migration; the regular checks fail without one.
 
 **Create a migration on GitHub (no .NET needed on your computer):** go to the Actions tab, pick "Create database migration", click "Run workflow", choose the branch with your model changes, type a name (`InitialCreate` for the first one, then names like `AddSchedule`), and run it. It generates the migration, starts the API with it on an empty PostgreSQL database, runs `tests/smoke.sh`, then pushes the files to a new branch and opens a pull request. If GitHub won't let the workflow open the pull request, turn on Settings > Actions > General > "Allow GitHub Actions to create and approve pull requests", or open one yourself from the branch it printed. Pull requests opened by the workflow don't start the regular checks by themselves; the workflow already ran them.
 
@@ -228,7 +247,7 @@ cd BuildFree.Api
 dotnet ef migrations add InitialCreate
 ```
 
-Once a `Migrations` folder exists, the regular checks on every pull request fail if a model changed without a new migration, so the online database can always be upgraded. If your local database was created before migrations, reset it once with `docker compose down -v` then `docker compose up -d`.
+The regular checks on every pull request fail if a model changed without a new migration, so the online database can always be upgraded. If your local database was created before migrations, reset it once with `docker compose down -v` then `docker compose up -d`.
 
 ## Keeping records safe
 
@@ -282,4 +301,4 @@ Never commit these to git. Put them in the host's settings or secrets screen.
 
 ## Status
 
-Early. Milestone 1 is feature complete and ready to host; next is putting it online so a real job can use it.
+Early. Milestone 1 is feature complete, in English and Spanish, with the phone app, and ready to host. CHCO is waiting on Microsoft's nonprofit grant to host it on Azure. After that: a trial on one real job, a test on a real iPhone and Android phone, and email.

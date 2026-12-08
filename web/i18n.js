@@ -185,7 +185,7 @@
     "Added to schedule": "Agregado al calendario", "Updates from the job site": "Novedades de la obra", "Job site photo": "Foto de la obra",
     "No updates yet. Notes and photos from the job site will show up here.": "Todavía no hay novedades. Las notas y fotos de la obra aparecerán aquí.",
     "Reload": "Volver a cargar", "Your full name": "Tu nombre completo", "Back": "Atrás", "What would you like changed? (optional)": "¿Qué te gustaría cambiar? (opcional)",
-    "· Done": "· Listo", "· Happening now": "· En curso ahora", "Decline": "Rechazar", "Payment": "Pago", "To pay, contact": "Para pagar, comunícate con",
+    "· Done": "· Listo", "· Happening now": "· En curso ahora", "Decline": "Rechazar", "Payment": "Pago",
 
     // Messages from the API
     "Too many tries. Wait a minute and try again.": "Demasiados intentos. Espera un minuto e inténtalo otra vez.",
@@ -351,7 +351,7 @@
     [/^Change Order #(\d+)$/, (m) => "Orden de cambio #" + m[1]],
     [/^Delete (estimate|change order) #(\d+)\? This can’t be undone\.$/, (m) => "¿Borrar " + kind(m[1]) + " #" + m[2] + "? No se puede deshacer."],
     [/^(Approved|Declined) by (.+) in the customer portal on (.+?)\.?$/, (m) => (m[1] === "Approved" ? "Aprobado" : "Rechazado") + " por " + m[2] + " en el portal del cliente el " + m[3] + (m[3].endsWith(".") ? "" : ".")],
-    [/^(Approved|Declined) by (.+?) on (.+?)(?:: “(.*)”|\.)$/, (m) => (m[1] === "Approved" ? "Aprobado" : "Rechazado") + " por " + m[2] + " el " + m[3] + (m[4] !== undefined ? ": “" + m[4] + "”" : ".")],
+    [/^(Approved|Declined) by (.+?) on (.+?)(?:: “(.*)”|\.)$/, (m) => (m[1] === "Approved" ? "Aprobado" : "Rechazado") + " por " + m[2] + " el " + m[3] + (m[4] !== undefined ? ": “" + m[4] + "”" : m[3].endsWith(".") ? "" : ".")],
     [/^This (estimate|change order) is approved, so it’s locked\. Make a copy to change it\.$/, (m) => (m[1] === "estimate" ? "Este estimado está aprobado" : "Esta orden de cambio está aprobada") + ", así que está bloqueado. Haz una copia para cambiarlo."],
     [/^Create (estimate|change order)$/, (m) => m[1] === "estimate" ? "Crear estimado" : "Crear orden de cambio"],
     [/^Original contract \(estimate #(\d+)\)$/, (m) => "Contrato original (estimado #" + m[1] + ")"],
@@ -412,6 +412,7 @@
     [/^(.+) is waiting for your answer on this (estimate|change order)\.?$/, (m) => m[1] + " espera tu respuesta sobre " + (m[2] === "estimate" ? "este estimado." : "esta orden de cambio.")],
     [/^Issued (.+) · Due (.+)$/, (m) => "Emitida el " + m[1] + " · Vence el " + m[2]],
     [/^Issued (.+)$/, (m) => "Emitida el " + m[1]],
+    [/^To pay, contact (.+)\.$/, (m) => "Para pagar, comunícate con " + m[1] + "."],
     [/^Paid (.+) · (Check|Card|Cash|Zelle|Bank transfer|Other|Payment)$/, (m) => "Pagado el " + m[1] + " · " + word(m[2])],
     [/^Paid (.+)$/, (m) => "Pagado el " + m[1]],
 

@@ -580,6 +580,28 @@ call GET "/api/activity?limit=100" "$F" "" 200
 [[ "$(field 'map(select(.kind == "time")) | length')" == "0" ]] || { echo "FAIL: field crew shouldn't see time clock lines: $BODY"; exit 1; }
 PASS=$((PASS + 1)); echo "ok   time clock changes show in the activity, for the office only"
 
+echo "-- Clocking in and out with the time it happened (saved on a phone without signal, sent later)"
+call POST /api/projects "$A" '{"name":"Fence repair","number":2001}' 201
+FENCE="$(field .id)"
+ago() { date -u -d "-$1 minutes" +%FT%T.000Z; }
+IN_AT="$(ago 90)"
+call POST /api/time/clock-in "$A" "{\"projectId\":\"$JOB\",\"at\":\"$IN_AT\"}" 200
+[[ "$(field .clockIn)" == "${IN_AT%.000Z}Z" ]] || { echo "FAIL: clock-in should keep the time it happened: $BODY"; exit 1; }
+call POST /api/time/clock-out "$A" "{\"at\":\"$(ago 100)\"}" 400
+call POST /api/time/clock-out "$A" "{\"at\":\"$(date -u -d '+1 hour' +%FT%TZ)\"}" 400
+call POST /api/time/switch "$A" "{\"projectId\":\"$FENCE\",\"at\":\"$(ago 95)\"}" 400
+call POST /api/time/switch "$A" "{\"projectId\":\"$FENCE\",\"at\":\"$(ago 60)\"}" 200
+[[ "$(field .jobName)" == "#2001 Fence repair" && "$(field .clockOut)" == "null" ]] || { echo "FAIL: switching late wrong: $BODY"; exit 1; }
+call POST /api/time/clock-out "$A" "{\"breakMinutes\":10,\"at\":\"$(ago 30)\"}" 200
+[[ "$(field .minutes)" == "20" ]] || { echo "FAIL: a late clock-out should count from the time it happened: $BODY"; exit 1; }
+call POST /api/time/clock-in "$A" "{\"projectId\":\"$JOB\",\"at\":\"$(ago 45)\"}" 400
+[[ "$(field .error)" == "That's before your last clock-out."* ]] || { echo "FAIL: overlapping late clock-in message wrong: $BODY"; exit 1; }
+call POST /api/time/clock-in "$A" "{\"projectId\":\"$JOB\",\"at\":\"$(date -u -d '-5 days' +%FT%TZ)\"}" 400
+call POST /api/time/clock-in "$A" "{\"projectId\":\"$JOB\",\"at\":\"$(ago 20)\"}" 200
+call POST /api/time/clock-out "$A" '{}' 200
+call GET /api/time/now "$A" "" 200
+[[ "$(echo "$BODY" | jq --arg a "$AID" '[.[] | select(.userId == $a)] | length')" == "0" ]] || { echo "FAIL: Ana should be off the clock: $BODY"; exit 1; }
+
 echo "== Customer portal"
 # A job of its own, numbered below the others so the later job-number check still holds.
 call POST /api/projects "$A" "{\"name\":\"Bath remodel\",\"address\":\"9 Elm St\",\"clientId\":\"$CLIENT\",\"number\":3001}" 201

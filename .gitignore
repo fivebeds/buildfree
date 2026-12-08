@@ -13,3 +13,6 @@ appsettings.Development.json
 
 # Photos uploaded while running locally
 photo-uploads/
+
+# App icons are kept as .b64 text and made into images by the Dockerfile.
+web/icons/*.png

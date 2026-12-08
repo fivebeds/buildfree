@@ -40,7 +40,10 @@ public static class TimeClock
             if (Clean(r.Notes) is { Length: > MaxNotes }) return Bad("Notes are too long.");
             if (await Open(db, me) is TimeEntry open)
                 return Results.Conflict(new { error = $"You're already clocked in to {open.JobName}. Clock out or switch jobs first." });
-            var entry = Start(me, job!, DateTime.UtcNow, r.Notes);
+            if (When(r.At, out var at) is IResult badTime) return badTime;
+            if (r.At is not null && await LastClockOut(db, me) is DateTime last && at < last)
+                return Bad("That's before your last clock-out. Ask the office to fix your time instead.");
+            var entry = Start(me, job!, at, r.Notes);
             db.TimeEntries.Add(entry);
             Feed.Add(db, me, "time", "clocked in", job, officeOnly: true);
             return await SaveClock(db, () => Results.Ok(entry));
@@ -51,13 +54,14 @@ public static class TimeClock
             var me = Me(ctx);
             var open = await Open(db, me);
             if (open is null) return Results.Conflict(new { error = "You're not clocked in." });
-            var now = DateTime.UtcNow;
-            if (CheckBreak(r.BreakMinutes, open.ClockIn, now) is IResult badBreak) return badBreak;
+            if (When(r.At, out var at) is IResult badTime) return badTime;
+            if (r.At is not null && at <= open.ClockIn) return Bad("Clock out has to be after clock in.");
+            if (CheckBreak(r.BreakMinutes, open.ClockIn, at) is IResult badBreak) return badBreak;
             if (Clean(r.Notes) is { Length: > MaxNotes }) return Bad("Notes are too long.");
-            open.ClockOut = now;
+            open.ClockOut = at;
             open.BreakMinutes = r.BreakMinutes ?? 0;
             if (Clean(r.Notes) is string notes) open.Notes = notes;
-            open.UpdatedAt = now;
+            open.UpdatedAt = DateTime.UtcNow;
             await Feed.Add(db, me, "time", $"clocked out ({Duration(open.Minutes ?? 0)})", open.ProjectId ?? Guid.Empty, officeOnly: true);
             await db.SaveChangesAsync();
             return Results.Ok(open);
@@ -72,7 +76,8 @@ public static class TimeClock
             var (job, bad) = await PickJob(db, me, r.ProjectId);
             if (bad is not null) return bad;
             if (open.ProjectId == job!.Id) return Bad("You're already clocked in to that job.");
-            var now = DateTime.UtcNow;
+            if (When(r.At, out var now) is IResult badTime) return badTime;
+            if (r.At is not null && now <= open.ClockIn) return Bad("Switching has to be after you clocked in.");
             if (CheckBreak(r.BreakMinutes, open.ClockIn, now) is IResult badBreak) return badBreak;
             if (Clean(r.Notes) is { Length: > MaxNotes }) return Bad("Notes are too long.");
 
@@ -81,7 +86,7 @@ public static class TimeClock
             await using var tx = await db.Database.BeginTransactionAsync();
             open.ClockOut = now;
             open.BreakMinutes = r.BreakMinutes ?? 0;
-            open.UpdatedAt = now;
+            open.UpdatedAt = DateTime.UtcNow;
             await db.SaveChangesAsync();
             var entry = Start(me, job, now, r.Notes);
             db.TimeEntries.Add(entry);
@@ -254,6 +259,26 @@ public static class TimeClock
 
     static Task<TimeEntry?> Open(AppDbContext db, User me) =>
         db.TimeEntries.FirstOrDefaultAsync(e => e.AccountId == me.AccountId && e.UserId == me.Id && e.ClockOut == null);
+
+    // A clock-in or clock-out saved on a phone without signal is sent later
+    // with the time it happened. It can't be in the future or more than
+    // MaxLateDays old; anything older is for the office to add by hand.
+    const int MaxLateDays = 3;
+    static IResult? When(DateTime? sent, out DateTime at)
+    {
+        var now = DateTime.UtcNow;
+        at = now;
+        if (sent is not DateTime t) return null;
+        t = t.Kind == DateTimeKind.Unspecified ? DateTime.SpecifyKind(t, DateTimeKind.Utc) : t.ToUniversalTime();
+        if (t > now + FutureSlack) return Bad("Time can't be in the future.");
+        if (t < now.AddDays(-MaxLateDays)) return Bad($"That was more than {MaxLateDays} days ago. Ask the office to add the time instead.");
+        at = t < now ? t : now;
+        return null;
+    }
+
+    static Task<DateTime?> LastClockOut(AppDbContext db, User me) =>
+        db.TimeEntries.Where(e => e.AccountId == me.AccountId && e.UserId == me.Id && e.ClockOut != null)
+            .MaxAsync(e => e.ClockOut);
 
     static TimeEntry Start(User me, Project job, DateTime at, string? notes) => new()
     {

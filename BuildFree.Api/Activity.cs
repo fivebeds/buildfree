@@ -27,6 +27,24 @@ public static class Feed
         return line;
     }
 
+    // A line for something the customer did in the homeowner portal, like
+    // approving an estimate. There's no team member, so it shows their name.
+    public static Activity AddCustomer(AppDbContext db, Project job, string name, string kind, string text, bool officeOnly = true)
+    {
+        var line = new Activity
+        {
+            AccountId = job.AccountId,
+            ProjectId = job.Id,
+            JobName = JobNumbers.Label(job),
+            UserName = name + " (customer)",
+            Kind = kind,
+            Text = text,
+            OfficeOnly = officeOnly
+        };
+        db.Activities.Add(line);
+        return line;
+    }
+
     // For endpoints that only have the job's id.
     public static async Task<Activity> Add(AppDbContext db, User me, string kind, string text, Guid projectId, bool officeOnly = false) =>
         Add(db, me, kind, text, await db.Projects.FirstOrDefaultAsync(p => p.Id == projectId && p.AccountId == me.AccountId), officeOnly);

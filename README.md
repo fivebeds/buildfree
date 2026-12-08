@@ -10,11 +10,11 @@ I'm building it in public while I learn to code. Weekly notes live in the `devlo
 
 ## Milestone 1
 
-Sign up and log in, create clients and projects, and post daily logs with job photos. Good enough to run on one real job. All of this works now: sign up, log in, clients, jobs, daily logs with photos, to-dos, team members with roles, estimates, change orders, invoices with payments, a schedule, and a time clock with timesheets.
+Sign up and log in, create clients and projects, and post daily logs with job photos. Good enough to run on one real job. All of this works now: sign up, log in, clients, jobs, daily logs with photos, to-dos, team members with roles, estimates, change orders, invoices with payments, a schedule, a time clock with timesheets, and a customer portal where homeowners follow the job and approve estimates and change orders online.
 
 ## Later
 
-Estimate, change order and invoice approval by the homeowner, online payments, a homeowner portal, and QuickBooks export.
+Online payments, email notifications, and QuickBooks export.
 
 ## Stack
 
@@ -84,6 +84,13 @@ All endpoints except sign up and log in need `Authorization: Bearer <token>`. Ev
 | GET | `/api/todos` | All to-dos for the company |
 | PUT, DELETE | `/api/todos/{id}` | Edit or delete a to-do |
 | POST | `/api/todos/{id}/toggle` | Mark a to-do done or not done |
+| GET, PUT | `/api/projects/{id}/portal` | Owner and office only. Whether the job's customer portal is on, what it shares (`showLogs`) and when the customer last opened it; or change `showLogs` |
+| POST | `/api/projects/{id}/portal` | Owner and office only. Turn the portal on, or make a new link (the old one stops working). Returns the link's `code`, shown only this once |
+| DELETE | `/api/projects/{id}/portal` | Owner and office only. Turn the portal off; the link stops working right away |
+| GET | `/api/portal/{code}` | No login, just the link's code. Everything the customer's page shows (see "Customer portal") |
+| GET | `/api/portal/{code}/photos/{id}` | No login. A photo from the job's daily logs, when the job shares them |
+| POST | `/api/portal/{code}/estimates/{id}/approve` | No login. The customer approves a sent estimate or change order: `name`, `agree: true` and the `updatedAt` they were looking at |
+| POST | `/api/portal/{code}/estimates/{id}/decline` | No login. The customer declines it: `name`, optional `note`, and `updatedAt` |
 | GET | `/api/me` | Who is logged in: name, email, role and company |
 | GET | `/api/team` | Everyone on the team, plus invites that haven't been used yet |
 | POST | `/api/team/invites` | Owner only. Invite someone by name, email and role; returns a one-time join code |
@@ -155,6 +162,23 @@ The owner and office see who's on the clock now, add time someone forgot, fix mi
 
 Time is a payroll record, so it stays when a job is deleted (it keeps the job's name) and when someone leaves the team (if they were on the clock, they're clocked out then). Clocking in and out, fixes and approvals show in the office's activity feed, not the field crew's.
 
+## Customer portal
+
+The owner or office turns on the customer portal from the job's page and gets a private link to text or email the customer (the app has Copy, Text and Email buttons). The customer needs no account. The page is `portal.html`, and the link's code goes after the `#`, so it isn't sent to the server with the page itself.
+
+What the customer sees:
+
+- The job's name, number, address, status and dates, and who it's for
+- The schedule: titles, dates and what's done. Never notes or who's assigned
+- Daily logs and photos, unless the office unchecks "Share daily logs and photos" for the job
+- Estimates and change orders that were sent, approved or declined. Never drafts, and prices only: no cost, markup, profit or categories
+- Invoices that were sent, with payments received (amount, date and method) and the balance. Never drafts, void invoices, references or who recorded a payment
+- The contract total (approved estimate plus approved change orders) and what's been invoiced and paid
+
+The customer can approve or decline a sent estimate or change order. Approving needs their typed name and a checked "I approve" box; declining takes an optional note. The answer is saved on the document with the name, time and network address, the office sees "Approved by Maria Lopez in the customer portal" on it, and it shows in the office's activity feed (not field crew's). If the office changed the document after the customer opened the page, the answer is refused and the customer is asked to reload, so nobody approves an old version. When the office changes the status itself, the customer's answer is cleared.
+
+Only a fingerprint (SHA-256 hash) of each link's code is stored, so a lost link can't be shown again. Making a new link turns the old one off, and turning the portal off stops the link right away. Each job has at most one link, and deleting the job deletes it. The job page shows when the customer last opened it. One network gets 300 portal requests a minute (`RateLimits:PortalPerMinute`); a page load is one request plus one per photo.
+
 ## Team members
 
 Each person gets their own login. Whoever signs up is the company's owner. The owner invites people from the Team tab by name, email and role, and gets a join link to text or email them (BuildFree doesn't send email yet). The link works once and expires after 7 days. Only a fingerprint (SHA-256 hash) of the code is stored, so a lost link can't be shown again; the owner makes a new one instead.
@@ -210,6 +234,7 @@ Once a `Migrations` folder exists, the regular checks on every pull request fail
 
 - A job with an approved estimate or change order, or an invoice that went out (sent, paid or void), can't be deleted. Mark it Complete instead. Jobs with only drafts can still be deleted.
 - Approved estimates and change orders can't be deleted, and sent invoices can't be deleted (void them instead). Invoices with payments can't be edited, voided or deleted.
+- An estimate or change order the customer approved in the portal is locked like any approved one, and keeps who approved it and when.
 - Approved time can't be changed or deleted until it's unapproved, and time stays when its job is deleted or the person leaves the team.
 - Estimate, change order and invoice numbers stay unique even when two people create one at the same moment; the API quietly picks the next number and tries again.
 - Unexpected errors come back as a short message (`{"error": "..."}`) and the details go to the API log. Requests the API can't read, like broken JSON, get a clear 400.

@@ -580,6 +580,109 @@ call GET "/api/activity?limit=100" "$F" "" 200
 [[ "$(field 'map(select(.kind == "time")) | length')" == "0" ]] || { echo "FAIL: field crew shouldn't see time clock lines: $BODY"; exit 1; }
 PASS=$((PASS + 1)); echo "ok   time clock changes show in the activity, for the office only"
 
+echo "== Customer portal"
+# A job of its own, numbered below the others so the later job-number check still holds.
+call POST /api/projects "$A" "{\"name\":\"Bath remodel\",\"address\":\"9 Elm St\",\"clientId\":\"$CLIENT\",\"number\":3001}" 201
+PJ="$(field .id)"
+call POST "/api/projects/$PJ/logs" "$A" '{"notes":"Tile delivered","crewCount":2,"date":"2026-12-02"}' 201
+PLOG="$(field .id)"
+upload "/api/logs/$PLOG/photos" "$A" 201 "$PNG"
+PPHOTO="$(field '.[0].id')"
+call POST "/api/projects/$JOB/logs" "$A" '{"notes":"Other job"}' 201
+upload "/api/logs/$(field .id)/photos" "$A" 201 "$PNG"
+OTHERPHOTO="$(field '.[0].id')"
+call POST "/api/projects/$PJ/schedule" "$A" '{"title":"Tile","startDate":"2027-02-01","endDate":"2027-02-03","notes":"Crew only: gate code 4411"}' 201
+call POST "/api/projects/$PJ/estimates" "$A" '{"title":"Bath remodel","markupPercent":25,"taxPercent":10,"items":[{"description":"Labor","category":0,"quantity":10,"unitCost":40},{"description":"Tile","category":1,"quantity":1,"unitCost":200}]}' 201
+PEST="$(field .id)"
+call POST "/api/projects/$PJ/estimates" "$A" '{"title":"Draft option","items":[{"description":"Secret draft","category":0,"quantity":1,"unitCost":10}]}' 201
+PDRAFT="$(field .id)"
+call POST "/api/projects/$PJ/change-orders" "$A" '{"title":"Niche","markupPercent":0,"daysAdded":1,"items":[{"description":"Shower niche","category":0,"quantity":1,"unitCost":300}]}' 201
+PCO="$(field .id)"
+call POST "/api/projects/$PJ/invoices" "$A" '{"title":"Deposit","lines":[{"description":"Deposit","amount":250}]}' 201
+PINV="$(field .id)"
+call POST "/api/projects/$PJ/invoices" "$A" '{"title":"Draft bill","lines":[{"description":"Not sent","amount":99}]}' 201
+call PUT "/api/estimates/$PEST/status" "$A" '{"status":1}' 200
+call PUT "/api/estimates/$PCO/status" "$A" '{"status":1}' 200
+call POST "/api/invoices/$PINV/payments" "$A" '{"amount":100,"method":3,"reference":"internal ref 77"}' 201
+
+call GET "/api/projects/$PJ/portal" "$A" "" 200
+[[ "$(field .enabled)" == "false" ]] || { echo "FAIL: the portal should start off: $BODY"; exit 1; }
+call GET "/api/projects/$PJ/portal" "$F" "" 403
+call POST "/api/projects/$PJ/portal" "$F" '{}' 403
+call POST "/api/projects/$PJ/portal" "$B" '{}' 404
+call POST "/api/projects/$PJ/portal" "$O" '{}' 200
+PCODE="$(field .code)"
+[[ "$(field .portal.enabled)" == "true" && "$(field .portal.showLogs)" == "true" && ${#PCODE} -ge 40 ]] || { echo "FAIL: turning on the portal: $BODY"; exit 1; }
+[[ "$(field .portal.codeHash)" == "null" ]] || { echo "FAIL: portal code hash leaked"; exit 1; }
+
+call GET "/api/portal/$PCODE" "" "" 200
+[[ "$(field .company)" == "Alpha Builders" && "$(field .job.name)" == "Bath remodel" && "$(field .job.number)" == "3001" && "$(field .client)" == "Maria Lopez-Garcia" ]] || { echo "FAIL: portal job details wrong: $BODY"; exit 1; }
+[[ "$(field '.estimates | length')" == "1" && "$(field '.estimates[0].title')" == "Bath remodel" && "$(field '.changeOrders | length')" == "1" ]] || { echo "FAIL: the portal should show sent documents and never drafts: $BODY"; exit 1; }
+[[ "$(field '.estimates[0].total == 775')" == "true" && "$(field '.estimates[0].items[0].unitPrice == 50')" == "true" ]] || { echo "FAIL: portal estimate prices wrong: $BODY"; exit 1; }
+[[ "$BODY" != *"Secret draft"* && "$BODY" != *"Not sent"* && "$BODY" != *"gate code"* && "$BODY" != *"internal ref"* ]] || { echo "FAIL: the portal shows something private: $BODY"; exit 1; }
+for leak in unitCost cost profit marginPercent markupPercent category storageKey codeHash respondedFrom recordedBy reference; do
+  [[ "$(echo "$BODY" | jq --arg k "$leak" '[.. | objects | has($k)] | any')" == "false" ]] || { echo "FAIL: the portal leaks \"$leak\": $BODY"; exit 1; }
+done
+[[ "$(field '.invoices | length')" == "1" && "$(field '.invoices[0].state')" == "partial" && "$(field '.billing.paid == 100 and .billing.balanceDue == 150')" == "true" ]] || { echo "FAIL: portal invoices wrong: $BODY"; exit 1; }
+[[ "$(field '.schedule | length')" == "1" && "$(field '.logs | length')" == "1" && "$(field '.logs[0].photos | length')" == "1" ]] || { echo "FAIL: portal schedule or logs wrong: $BODY"; exit 1; }
+[[ "$(field '.contract.hasContract')" == "false" ]] || { echo "FAIL: nothing is approved yet: $BODY"; exit 1; }
+PESTSEEN="$(echo "$BODY" | jq -r '.estimates[0].updatedAt')"
+PCOSEEN="$(echo "$BODY" | jq -r '.changeOrders[0].updatedAt')"
+getfile "/api/portal/$PCODE/photos/$PPHOTO" "" 200
+cmp -s /tmp/smoke_file "$PNG" || { echo "FAIL: portal photo bytes changed"; exit 1; }
+getfile "/api/portal/$PCODE/photos/$OTHERPHOTO" "" 404
+call GET /api/portal/not-a-real-code "" "" 404
+call GET "/api/projects/$PJ/portal" "$A" "" 200
+[[ "$(field .lastViewedAt)" != "null" ]] || { echo "FAIL: the office should see when the customer looked: $BODY"; exit 1; }
+
+# The customer approves the estimate and declines the change order.
+call POST "/api/portal/$PCODE/estimates/$PEST/approve" "" "{\"name\":\"Maria Lopez\",\"updatedAt\":\"$PESTSEEN\"}" 400
+call POST "/api/portal/$PCODE/estimates/$PEST/approve" "" "{\"name\":\"\",\"agree\":true,\"updatedAt\":\"$PESTSEEN\"}" 400
+call POST "/api/portal/$PCODE/estimates/$PDRAFT/approve" "" "{\"name\":\"Maria Lopez\",\"agree\":true,\"updatedAt\":\"$PESTSEEN\"}" 404
+call POST "/api/portal/$PCODE/estimates/$ESTID/approve" "" "{\"name\":\"Maria Lopez\",\"agree\":true,\"updatedAt\":\"$PESTSEEN\"}" 404
+call POST "/api/portal/$PCODE/estimates/$PEST/approve" "" '{"name":"Maria Lopez","agree":true,"updatedAt":"2026-01-01T00:00:00Z"}' 409
+call POST "/api/portal/$PCODE/estimates/$PEST/approve" "" "{\"name\":\"Maria Lopez\",\"agree\":true,\"updatedAt\":\"$PESTSEEN\"}" 200
+[[ "$(field .status)" == "2" && "$(field .respondedBy)" == "Maria Lopez" ]] || { echo "FAIL: portal approval not saved: $BODY"; exit 1; }
+call POST "/api/portal/$PCODE/estimates/$PEST/approve" "" "{\"name\":\"Maria Lopez\",\"agree\":true,\"updatedAt\":\"$PESTSEEN\"}" 409
+call PUT "/api/estimates/$PEST" "$A" '{"title":"Changed after approval","items":[{"description":"X","category":0,"quantity":1,"unitCost":5}]}' 409
+# The office edits the change order while the customer has it open: their answer is refused until they reload.
+call PUT "/api/estimates/$PCO" "$A" '{"title":"Niche","markupPercent":0,"daysAdded":1,"items":[{"description":"Shower niche, larger","category":0,"quantity":1,"unitCost":350}]}' 200
+call POST "/api/portal/$PCODE/estimates/$PCO/decline" "" "{\"name\":\"Maria Lopez\",\"updatedAt\":\"$PCOSEEN\"}" 409
+call GET "/api/portal/$PCODE" "" "" 200
+PCOSEEN="$(echo "$BODY" | jq -r '.changeOrders[0].updatedAt')"
+[[ "$(field '.contract.hasContract')" == "true" && "$(field '.contract.revised == 775')" == "true" ]] || { echo "FAIL: the portal contract should follow the approval: $BODY"; exit 1; }
+call POST "/api/portal/$PCODE/estimates/$PCO/decline" "" "{\"name\":\"Maria Lopez\",\"note\":\"Too pricey\",\"updatedAt\":\"$PCOSEEN\"}" 200
+[[ "$(field .status)" == "3" && "$(field .responseNote)" == "Too pricey" ]] || { echo "FAIL: portal decline not saved: $BODY"; exit 1; }
+call GET "/api/estimates/$PCO" "$A" "" 200
+[[ "$(field .respondedBy)" == "Maria Lopez" && "$(field .respondedAt)" != "null" ]] || { echo "FAIL: the office should see the customer's answer: $BODY"; exit 1; }
+call GET "/api/activity?projectId=$PJ&limit=5" "$A" "" 200
+[[ "$(field '.[0].userName')" == "Maria Lopez (customer)" && "$(field '.[0].text')" == "declined change order #4 · Niche (\$350.00) in the customer portal: \"Too pricey\"" ]] || { echo "FAIL: the customer's answer should be in the activity: $BODY"; exit 1; }
+call GET "/api/activity?projectId=$PJ&limit=50" "$F" "" 200
+[[ "$(echo "$BODY" | jq '[.[] | select(.userName == "Maria Lopez (customer)")] | length')" == "0" ]] || { echo "FAIL: field crew shouldn't see customer approvals: $BODY"; exit 1; }
+# The office sends it again: the customer's old answer is cleared.
+call PUT "/api/estimates/$PCO/status" "$A" '{"status":1}' 200
+[[ "$(field .respondedBy)" == "null" ]] || { echo "FAIL: re-sending should clear the customer's answer: $BODY"; exit 1; }
+
+# Settings, new links and turning it off.
+call PUT "/api/projects/$PJ/portal" "$A" '{"showLogs":false}' 200
+call GET "/api/portal/$PCODE" "" "" 200
+[[ "$(field '.logs | length')" == "0" && "$(field .showLogs)" == "false" ]] || { echo "FAIL: logs should be hidden: $BODY"; exit 1; }
+getfile "/api/portal/$PCODE/photos/$PPHOTO" "" 404
+call POST "/api/projects/$PJ/portal" "$A" '{}' 200
+PCODE2="$(field .code)"
+[[ "$PCODE2" != "$PCODE" && "$(field .portal.showLogs)" == "false" ]] || { echo "FAIL: a new link should keep the settings: $BODY"; exit 1; }
+call GET "/api/portal/$PCODE" "" "" 404
+call GET "/api/portal/$PCODE2" "" "" 200
+call PUT "/api/projects/$PJ/portal" "$B" '{"showLogs":true}' 404
+call DELETE "/api/projects/$PJ/portal" "$B" "" 404
+call DELETE "/api/projects/$PJ/portal" "$O" "" 204
+call GET "/api/portal/$PCODE2" "" "" 404
+call PUT "/api/projects/$PJ/portal" "$A" '{"showLogs":true}' 404
+call GET "/api/projects/$PJ/portal" "$A" "" 200
+[[ "$(field .enabled)" == "false" ]] || { echo "FAIL: the portal should be off: $BODY"; exit 1; }
+[[ "$(curl -s -o /dev/null -w "%{http_code}" "$API/portal.html")" == "200" && "$(curl -s -o /dev/null -w "%{http_code}" "$API/portal-admin.js")" == "200" ]] || { echo "FAIL: the portal page isn't served"; exit 1; }
+PASS=$((PASS + 1)); echo "ok   portal page served"
+
 echo "== Password reset links"
 call POST "/api/team/$FID/reset-link" "$F" "" 403
 call POST "/api/team/$FID/reset-link" "$O" "" 403
@@ -634,7 +737,7 @@ call GET "/api/projects/$JOB/schedule" "$A" "" 200
 call GET /api/projects "$F" "" 401
 call POST /api/auth/login "" "{\"email\":\"field$RUN@example.com\",\"password\":\"changeme123\"}" 401
 call GET "/api/projects/$JOB/logs" "$A" "" 200
-[[ "$(field 'length')" == "2" ]] || { echo "FAIL: removed member's log should stay"; exit 1; }
+[[ "$(field 'length')" == "3" ]] || { echo "FAIL: removed member's log should stay"; exit 1; }
 call GET /api/time/now "$A" "" 200
 [[ "$(field 'length')" == "0" ]] || { echo "FAIL: a removed member should be clocked out: $BODY"; exit 1; }
 call GET "/api/time?userId=$FID" "$A" "" 200

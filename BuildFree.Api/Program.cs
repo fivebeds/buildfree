@@ -97,12 +97,18 @@ builder.Services.AddCors(o => o.AddDefaultPolicy(p =>
 // links, or change a password: RateLimits:AuthPerMinute tries a minute (60 by
 // default). Wrong passwords are also limited per email; see LoginGuard.
 var authPerMinute = builder.Configuration.GetValue("RateLimits:AuthPerMinute", 60);
+var portalPerMinute = builder.Configuration.GetValue("RateLimits:PortalPerMinute", 300);
 builder.Services.AddRateLimiter(o =>
 {
     o.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
     o.AddPolicy("auth", ctx => RateLimitPartition.GetFixedWindowLimiter(
         ctx.Connection.RemoteIpAddress?.ToString() ?? "unknown",
         _ => new FixedWindowRateLimiterOptions { PermitLimit = authPerMinute, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
+    // The homeowner portal needs no login. A page load is one request plus one
+    // per photo, so its limit is higher; it still stops someone guessing links.
+    o.AddPolicy("portal", ctx => RateLimitPartition.GetFixedWindowLimiter(
+        ctx.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+        _ => new FixedWindowRateLimiterOptions { PermitLimit = portalPerMinute, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
     o.OnRejected = async (rejected, cancel) =>
     {
         rejected.HttpContext.Response.Headers.RetryAfter = "60";
@@ -1045,12 +1051,13 @@ app.MapPost("/api/auth/reset-password", async (PasswordResetRequest r, AppDbCont
     return Results.Ok(new { token = MakeToken(user) });
 }).RequireRateLimiting("auth");
 
-// ---------- Estimates, change orders, invoices, activity, the schedule and the time clock (see their own files) ----------
+// ---------- Estimates, change orders, invoices, activity, the schedule, the time clock and the homeowner portal (see their own files) ----------
 
 app.MapEstimates();
 app.MapInvoices();
 app.MapActivity();
 app.MapSchedule();
 app.MapTimeClock();
+app.MapPortal();
 
 app.Run();

@@ -15,6 +15,8 @@ FROM mcr.microsoft.com/dotnet/aspnet:10.0
 WORKDIR /app
 COPY --from=build /app .
 COPY web/ wwwroot/
+# The app icons are kept in the repository as text (base64); turn them back into images.
+RUN cd wwwroot/icons && for f in *.b64; do base64 -d "$f" > "${f%.b64}" && rm "$f"; done
 # Photos go here unless Photos:Storage is S3. Mount a volume on /data to keep
 # them, or use S3 storage on hosts whose disks are wiped on every deploy.
 RUN mkdir -p /data/photos && chown "$APP_UID" /data/photos

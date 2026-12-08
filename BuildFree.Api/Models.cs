@@ -146,6 +146,15 @@ public class Estimate
     public decimal TaxPercent { get; set; }
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
     public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
+
+    // Set when the customer approves or declines it in the homeowner portal:
+    // the name they typed, when, the network address it came from, and an
+    // optional note (like why they declined). Cleared when the office changes
+    // the status itself.
+    public string? RespondedBy { get; set; }
+    public DateTime? RespondedAt { get; set; }
+    [JsonIgnore] public string? RespondedFrom { get; set; }
+    public string? ResponseNote { get; set; }
 }
 
 public class EstimateItem
@@ -280,6 +289,22 @@ public class Activity
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 }
 
+// The private link a homeowner uses to follow their job in the homeowner
+// portal (see Portal.cs). One per job. The link holds a random code; only a
+// hash of the code is stored, so a lost link can't be shown again, and making
+// a new one turns the old one off. ShowLogs shares daily logs and photos.
+public class PortalLink
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+    public Guid AccountId { get; set; }
+    public Guid ProjectId { get; set; }
+    [JsonIgnore] public string CodeHash { get; set; } = "";
+    public bool ShowLogs { get; set; } = true;
+    public string CreatedBy { get; set; } = "";
+    public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+    public DateTime? LastViewedAt { get; set; }
+}
+
 // Request shapes (what the API accepts). Strings can arrive as null when a
 // field is left out of the JSON, so the endpoints check them before use.
 public record SignupRequest(string? CompanyName, string? Name, string? Email, string? Password);
@@ -312,3 +337,8 @@ public record ClockOutRequest(int? BreakMinutes, string? Notes);
 // that's still on the clock.
 public record TimeEntryRequest(Guid? UserId, Guid? ProjectId, DateTime? ClockIn, DateTime? ClockOut, int? BreakMinutes, string? Notes);
 public record ApproveTimeRequest(List<Guid>? EntryIds, bool Approved = true);
+// Turning the homeowner portal on or changing what it shares.
+public record PortalSettingsRequest(bool? ShowLogs);
+// A homeowner approving or declining an estimate or change order. UpdatedAt is
+// the version they were looking at; Agree is the "I approve" checkbox.
+public record PortalResponseRequest(string? Name, DateTime? UpdatedAt, string? Note, bool Agree = false);

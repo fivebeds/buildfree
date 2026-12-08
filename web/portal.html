@@ -1,0 +1,411 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Your project</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #fafafa; --panel: #ffffff; --text: #171717; --muted: #666666;
+    --line: #ebebeb; --line-strong: #d4d4d4; --btn: #171717; --btn-text: #ffffff;
+    --hover: #f2f2f2; --err: #e5484d; --ok: #18a058;
+    --b-plan: #0070f3; --b-active: #18a058; --b-hold: #d97706; --b-done: #8f8f8f;
+    color-scheme: light dark;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #000000; --panel: #0a0a0a; --text: #ededed; --muted: #a1a1a1;
+      --line: #1f1f1f; --line-strong: #333333; --btn: #ededed; --btn-text: #0a0a0a;
+      --hover: #171717; --err: #ff6369; --ok: #3ecf8e;
+      --b-plan: #52a8ff; --b-active: #3ecf8e; --b-hold: #f5a524; --b-done: #8f8f8f;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.55 "Geist", system-ui, "Segoe UI", sans-serif; -webkit-font-smoothing: antialiased; }
+  :focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
+  button, input, textarea { font: inherit; color: inherit; }
+  .mono { font-family: "Geist Mono", ui-monospace, Consolas, monospace; font-size: 14px; font-variant-numeric: tabular-nums; }
+  .sub { color: var(--muted); }
+
+  .top { background: var(--panel); border-bottom: 1px solid var(--line); }
+  .bar { max-width: 760px; margin: 0 auto; padding: 0 20px; height: 56px; display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+  .company { font-weight: 600; letter-spacing: -0.01em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .tag { font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.06em; font-weight: 500; white-space: nowrap; }
+
+  main { max-width: 760px; margin: 0 auto; padding: 32px 20px 64px; display: grid; gap: 20px; }
+  .jobnum { font-family: "Geist Mono", ui-monospace, Consolas, monospace; font-size: 13px; color: var(--muted); }
+  h1 { font-size: 28px; font-weight: 600; letter-spacing: -0.03em; margin: 2px 0 6px; line-height: 1.2; }
+  h2 { margin: 0; font-size: 16px; font-weight: 600; letter-spacing: -0.01em; }
+  .meta { display: flex; gap: 6px 14px; flex-wrap: wrap; align-items: center; color: var(--muted); }
+  .meta a { color: inherit; }
+  .badge { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; white-space: nowrap; }
+  .badge::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--c); }
+
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 20px; display: grid; gap: 12px; }
+  .panel.attention { border-color: var(--b-plan); box-shadow: 0 0 0 1px var(--b-plan) inset; }
+  .row { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 12px 0; border-top: 1px solid var(--line); }
+  .row:first-of-type { border-top: 0; padding-top: 0; }
+  .row b { font-weight: 500; }
+  .rowbtn { width: 100%; text-align: left; background: none; border: 0; border-top: 1px solid var(--line); padding: 12px 0; cursor: pointer; display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+  .rowbtn:hover b { text-decoration: underline; text-underline-offset: 3px; }
+  .rowbtn b { font-weight: 500; display: block; }
+  .rowbtn.first { border-top: 0; padding-top: 0; }
+  .trow { display: flex; justify-content: space-between; gap: 12px; }
+  .trow.big { font-weight: 600; font-size: 16px; border-top: 1px solid var(--line); padding-top: 8px; }
+  .money { display: grid; gap: 6px; }
+  .trow > span:last-child, .rowbtn > .mono { white-space: nowrap; }
+  .rowbtn .line2 { display: flex; gap: 10px; flex-wrap: wrap; font-size: 13px; color: var(--muted); margin-top: 2px; }
+
+  .btn { background: var(--btn); color: var(--btn-text); border: 1px solid var(--btn); border-radius: 8px; padding: 10px 16px; font-weight: 500; cursor: pointer; }
+  .btn:hover { opacity: 0.88; }
+  .btn.ghost { background: transparent; color: var(--text); border-color: var(--line-strong); }
+  .btn.ghost:hover { background: var(--hover); opacity: 1; }
+  .btn.danger { background: transparent; color: var(--err); border-color: var(--err); }
+  .btn[disabled] { opacity: 0.5; cursor: default; }
+  .actions { display: flex; gap: 8px; flex-wrap: wrap; }
+  .err { color: var(--err); font-size: 14px; min-height: 0; margin: 0; }
+  .err:empty { display: none; }
+
+  .sched { display: grid; gap: 0; }
+  .sitem { display: grid; grid-template-columns: 22px 1fr auto; gap: 10px; align-items: start; padding: 10px 0; border-top: 1px solid var(--line); }
+  .sitem:first-child { border-top: 0; padding-top: 0; }
+  .sitem .dot { width: 16px; height: 16px; margin-top: 3px; border-radius: 50%; border: 2px solid var(--line-strong); display: grid; place-items: center; font-size: 11px; line-height: 1; }
+  .sitem.done .dot { background: var(--ok); border-color: var(--ok); color: #fff; }
+  .sitem.now .dot { border-color: var(--b-plan); }
+  .sitem.done .title { color: var(--muted); }
+  .sitem .when { font-size: 13px; color: var(--muted); text-align: right; white-space: nowrap; }
+
+  .log { padding: 14px 0; border-top: 1px solid var(--line); display: grid; gap: 8px; }
+  .log:first-of-type { border-top: 0; padding-top: 0; }
+  .log p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .thumbs { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 6px; }
+  .thumb { padding: 0; border: 0; background: var(--hover); border-radius: 6px; overflow: hidden; aspect-ratio: 1; cursor: pointer; }
+  .thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+
+  dialog { background: var(--panel); color: var(--text); border: 1px solid var(--line-strong); border-radius: 12px; padding: 0; width: min(680px, calc(100vw - 24px)); max-height: calc(100vh - 24px); }
+  dialog::backdrop { background: rgba(0, 0, 0, 0.55); }
+  .dlg { padding: 22px; display: grid; gap: 16px; }
+  .dlghead { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+  .x { background: none; border: 0; font-size: 22px; line-height: 1; cursor: pointer; color: var(--muted); padding: 2px 6px; }
+  table { width: 100%; border-collapse: collapse; }
+  th { text-align: left; font-weight: 500; color: var(--muted); font-size: 13px; padding: 6px 0; border-bottom: 1px solid var(--line); }
+  td { padding: 10px 0; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th.num, td.num { text-align: right; padding-left: 12px; white-space: nowrap; }
+  .notes { white-space: pre-wrap; margin: 0; overflow-wrap: anywhere; }
+  .answer { border: 1px solid var(--line-strong); border-radius: 10px; padding: 16px; display: grid; gap: 12px; background: var(--bg); }
+  label { display: grid; gap: 6px; font-weight: 500; font-size: 14px; }
+  input, textarea { background: var(--panel); border: 1px solid var(--line-strong); border-radius: 8px; padding: 10px 12px; width: 100%; font-weight: 400; font-size: 16px; }
+  .check { display: flex; gap: 10px; align-items: flex-start; font-weight: 400; }
+  .check input { width: auto; margin-top: 4px; flex: none; }
+  .note { padding: 10px 14px; border-radius: 8px; border: 1px solid var(--line-strong); }
+  .viewer img { display: block; max-width: 100%; max-height: 70vh; margin: 0 auto; border-radius: 6px; }
+
+  .center { min-height: 70vh; display: grid; place-items: center; text-align: center; padding: 24px; }
+  .center > div { max-width: 420px; display: grid; gap: 10px; }
+  footer { max-width: 760px; margin: 0 auto; padding: 0 20px 40px; color: var(--muted); font-size: 13px; text-align: center; }
+  footer a { color: inherit; }
+  .only-sm { display: none; }
+  @media (max-width: 520px) { h1 { font-size: 24px; } .panel { padding: 16px; } .hide-sm { display: none; } .only-sm { display: block; } }
+</style>
+</head>
+<body>
+<div id="app" aria-live="polite"><div class="center"><div><p class="sub">Loading your project…</p></div></div></div>
+<script>
+  // The customer portal. The page address holds the job's private code after
+  // the #, for example /portal.html#abc123. Everything comes from
+  // /api/portal/<code>, which shows only what's meant for the customer.
+  const API = location.protocol === "file:" ? "http://localhost:5000" : "";
+  const code = location.hash.slice(1);
+  const app = document.getElementById("app");
+
+  const JOB_STATUS = [
+    { label: "Planning", color: "var(--b-plan)" },
+    { label: "In progress", color: "var(--b-active)" },
+    { label: "On hold", color: "var(--b-hold)" },
+    { label: "Complete", color: "var(--b-done)" }
+  ];
+  const DOC_STATUS = [null, { label: "Waiting for you", color: "var(--b-plan)" }, { label: "Approved", color: "var(--b-active)" }, { label: "Declined", color: "var(--err)" }];
+  const INVOICE_STATE = {
+    sent: { label: "Due", color: "var(--b-plan)" },
+    partial: { label: "Partly paid", color: "var(--b-hold)" },
+    paid: { label: "Paid", color: "var(--b-active)" },
+    overdue: { label: "Overdue", color: "var(--err)" }
+  };
+  const PAY_METHOD = ["Check", "Card", "Cash", "Zelle", "Bank transfer", "Other"];
+  const CHANGE_ORDER = 1;
+
+  let data = null;
+
+  function h(tag, props = {}, ...kids) {
+    const el = document.createElement(tag);
+    for (const [k, v] of Object.entries(props)) {
+      if (k === "class") el.className = v;
+      else if (k.startsWith("on")) el.addEventListener(k.slice(2), v);
+      else if (v !== false && v != null) el.setAttribute(k, v);
+    }
+    for (const kid of kids.flat()) {
+      if (kid == null || kid === false) continue;
+      el.append(kid.nodeType ? kid : document.createTextNode(kid));
+    }
+    return el;
+  }
+  const money = (n) => (n || 0).toLocaleString("en-US", { style: "currency", currency: "USD" });
+  const day = (d) => d ? new Date(d + "T00:00:00").toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" }) : "";
+  const longDay = (d) => d ? new Date(d + "T00:00:00").toLocaleDateString(undefined, { month: "long", day: "numeric", year: "numeric" }) : "";
+  const when = (t) => new Date(t).toLocaleString(undefined, { month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit" });
+  const today = () => new Date().toLocaleDateString("en-CA");
+  const badge = (s) => s && h("span", { class: "badge sub", style: "--c:" + s.color }, s.label);
+  const docName = (d) => (d.kind === CHANGE_ORDER ? "Change order" : "Estimate");
+  const docLabel = (d) => (d.kind === CHANGE_ORDER ? "Change order #" : "Estimate #") + d.number;
+  const photoUrl = (id) => API + "/api/portal/" + encodeURIComponent(code) + "/photos/" + id;
+  const isAppleDevice = () => /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+  const mapsUrl = (a) => isAppleDevice() ? "https://maps.apple.com/?daddr=" + encodeURIComponent(a) : "https://www.google.com/maps/dir/?api=1&destination=" + encodeURIComponent(a);
+
+  async function call(path, method = "GET", body) {
+    let res;
+    try {
+      res = await fetch(API + "/api/portal/" + encodeURIComponent(code) + path, {
+        method,
+        headers: body ? { "Content-Type": "application/json" } : {},
+        body: body ? JSON.stringify(body) : undefined
+      });
+    } catch { throw Object.assign(new Error("Can’t reach the server. Check your connection and try again."), { status: 0 }); }
+    const out = await res.json().catch(() => null);
+    if (!res.ok) throw Object.assign(new Error((out && out.error) || "Something went wrong (" + res.status + ")."), { status: res.status });
+    return out;
+  }
+
+  function message(title, text) {
+    document.title = title;
+    app.replaceChildren(h("div", { class: "center" }, h("div", {}, h("h1", {}, title), h("p", { class: "sub", style: "margin:0" }, text))));
+  }
+
+  async function load() {
+    if (!/^[A-Za-z0-9_-]{20,100}$/.test(code)) return message("This link isn’t complete", "Open the full link your contractor sent you. If it still doesn’t work, ask them for a new one.");
+    try { data = await call(""); }
+    catch (ex) {
+      return ex.status === 404 ? message("This link doesn’t work anymore", ex.message) : message("Couldn’t load your project", ex.message);
+    }
+    render();
+  }
+
+  function render() {
+    const d = data, job = d.job;
+    document.title = job.name + " · " + d.company;
+    const docs = d.estimates.concat(d.changeOrders);
+    const waiting = docs.filter(x => x.status === 1);
+    const status = JOB_STATUS[job.status] || JOB_STATUS[0];
+    const dates = [job.startDate && "Starts " + longDay(job.startDate), job.endDate && "Finishes " + longDay(job.endDate)].filter(Boolean).join(" · ");
+
+    app.replaceChildren(
+      h("div", { class: "top" }, h("div", { class: "bar" },
+        h("span", { class: "company" }, d.company), h("span", { class: "tag" }, "Your project"))),
+      h("main", {},
+        h("div", {},
+          job.number != null && h("div", { class: "jobnum" }, "Job #" + job.number),
+          h("h1", {}, job.name),
+          h("div", { class: "meta" }, badge(status),
+            job.address && h("a", { href: mapsUrl(job.address), target: "_blank", rel: "noopener" }, job.address),
+            dates && h("span", {}, dates)),
+          d.client && h("p", { class: "sub", style: "margin:8px 0 0" }, "Prepared for " + d.client)),
+
+        waiting.length ? h("section", { class: "panel attention", "aria-labelledby": "waiting" },
+          h("h2", { id: "waiting" }, waiting.length === 1 ? "1 item needs your answer" : waiting.length + " items need your answer"),
+          waiting.map((x, i) => h("button", { class: "rowbtn" + (i === 0 ? " first" : ""), type: "button", onclick: () => docDialog(x) },
+            h("span", {}, h("b", {}, docLabel(x) + " · " + x.title), h("span", { class: "sub" }, "Review and approve or decline")),
+            h("span", { class: "mono" }, money(x.total))))) : null,
+
+        moneyPanel(d),
+        schedulePanel(d.schedule),
+        d.showLogs ? updatesPanel(d.logs) : null,
+        docs.length ? h("section", { class: "panel" },
+          h("h2", {}, "Estimates and change orders"),
+          docs.map((x, i) => h("button", { class: "rowbtn" + (i === 0 ? " first" : ""), type: "button", onclick: () => docDialog(x) },
+            h("span", {}, h("b", {}, docLabel(x) + " · " + x.title), badge(DOC_STATUS[x.status])),
+            h("span", { class: "mono" }, money(x.total))))) : null,
+        d.invoices.length ? h("section", { class: "panel" },
+          h("h2", {}, "Invoices"),
+          d.invoices.map((inv, i) => h("button", { class: "rowbtn" + (i === 0 ? " first" : ""), type: "button", onclick: () => invoiceDialog(inv) },
+            h("span", {}, h("b", {}, "Invoice #" + inv.number + " · " + inv.title),
+              h("span", { class: "line2" }, badge(INVOICE_STATE[inv.state]), inv.dueDate && inv.state !== "paid" ? h("span", {}, "Due " + day(inv.dueDate)) : null)),
+            h("span", { class: "mono" }, inv.balance > 0 && inv.balance < inv.total ? money(inv.balance) + " left" : money(inv.total))))) : null),
+      h("footer", {},
+        h("p", {}, "Questions about your project? Contact " + d.company + "."),
+        h("p", {}, "This private page is just for you. Please don’t share the link.")));
+  }
+
+  function moneyPanel(d) {
+    const c = d.contract, b = d.billing;
+    if (!c.hasContract && !d.invoices.length) return null;
+    return h("section", { class: "panel" },
+      h("h2", {}, "Project cost"),
+      h("div", { class: "money" },
+        c.hasContract && h("div", { class: "trow" }, h("span", {}, "Original contract"), h("span", { class: "mono" }, money(c.original))),
+        c.hasContract && c.approvedChanges !== 0 && h("div", { class: "trow" }, h("span", {}, "Approved changes"), h("span", { class: "mono" }, (c.approvedChanges > 0 ? "+" : "") + money(c.approvedChanges))),
+        c.hasContract && h("div", { class: "trow big" }, h("span", {}, "Contract total"), h("span", { class: "mono" }, money(c.revised))),
+        c.daysAdded ? h("div", { class: "trow sub" }, h("span", {}, "Added to schedule"), h("span", {}, (c.daysAdded > 0 ? "+" : "") + c.daysAdded + " days")) : null,
+        d.invoices.length ? [
+          h("div", { class: "trow", style: c.hasContract ? "margin-top:8px" : "" }, h("span", {}, "Invoiced"), h("span", { class: "mono" }, money(b.invoiced))),
+          h("div", { class: "trow" }, h("span", {}, "Paid"), h("span", { class: "mono" }, money(b.paid))),
+          h("div", { class: "trow big" }, h("span", {}, "Balance due"), h("span", { class: "mono" }, money(b.balanceDue)))] : null));
+  }
+
+  function schedulePanel(items) {
+    if (!items.length) return null;
+    const t = today();
+    return h("section", { class: "panel" },
+      h("h2", {}, "Schedule"),
+      h("div", { class: "sched" }, items.map(i => {
+        const now = !i.done && i.startDate <= t && i.endDate >= t;
+        return h("div", { class: "sitem" + (i.done ? " done" : now ? " now" : "") },
+          h("span", { class: "dot", "aria-hidden": "true" }, i.done ? "✓" : ""),
+          h("span", {}, h("span", { class: "title" }, i.title),
+            i.done ? h("span", { class: "sub" }, " · Done") : now ? h("span", { class: "sub" }, " · Happening now") : null),
+          h("span", { class: "when" }, i.startDate === i.endDate ? day(i.startDate) : day(i.startDate) + " – " + day(i.endDate)));
+      })));
+  }
+
+  function updatesPanel(logs) {
+    const all = logs.flatMap(l => l.photos);
+    return h("section", { class: "panel" },
+      h("h2", {}, "Updates from the job site"),
+      logs.length ? logs.map(l => h("div", { class: "log" },
+        h("div", {}, h("b", {}, day(l.date)), h("span", { class: "sub" }, " · " + l.author + (l.crewCount ? " · " + l.crewCount + " on site" : ""))),
+        h("p", {}, l.notes),
+        l.photos.length ? h("div", { class: "thumbs" }, l.photos.map(p =>
+          h("button", { class: "thumb", type: "button", title: p.caption || "Open photo", onclick: () => photoViewer(all, all.indexOf(p)) },
+            h("img", { src: photoUrl(p.id), alt: p.caption || "Job site photo", loading: "lazy" })))) : null))
+        : h("p", { class: "sub", style: "margin:0" }, "No updates yet. Notes and photos from the job site will show up here."));
+  }
+
+  function openDialog(label, build) {
+    const dlg = h("dialog", { "aria-label": label });
+    const close = () => dlg.close();
+    const draw = () => dlg.replaceChildren(build(close, draw));
+    draw();
+    dlg.addEventListener("close", () => dlg.remove());
+    document.body.append(dlg);
+    dlg.showModal();
+    return dlg;
+  }
+
+  function photoViewer(list, index) {
+    let i = index;
+    const dlg = h("dialog", { "aria-label": "Photo" });
+    const go = (n) => { if (n >= 0 && n < list.length) { i = n; draw(); } };
+    function draw() {
+      const p = list[i];
+      dlg.replaceChildren(h("div", { class: "dlg viewer" },
+        h("img", { src: photoUrl(p.id), alt: p.caption || "Job site photo" }),
+        p.caption && h("p", { style: "margin:0" }, p.caption),
+        h("div", { class: "actions" },
+          h("button", { class: "btn ghost", type: "button", disabled: i === 0 ? "" : false, onclick: () => go(i - 1) }, "Previous"),
+          h("button", { class: "btn ghost", type: "button", disabled: i === list.length - 1 ? "" : false, onclick: () => go(i + 1) }, "Next"),
+          h("span", { class: "sub", style: "align-self:center;flex:1" }, list.length > 1 ? (i + 1) + " of " + list.length : ""),
+          h("button", { class: "btn", type: "button", onclick: () => dlg.close() }, "Close"))));
+    }
+    dlg.addEventListener("keydown", (e) => { if (e.key === "ArrowLeft") go(i - 1); if (e.key === "ArrowRight") go(i + 1); });
+    dlg.addEventListener("close", () => dlg.remove());
+    draw();
+    document.body.append(dlg);
+    dlg.showModal();
+  }
+
+  function docDialog(doc) {
+    let mode = null; // "approve", "decline" or null
+    openDialog(docLabel(doc), (close, draw) => {
+      const isCO = doc.kind === CHANGE_ORDER;
+      const noun = docName(doc).toLowerCase();
+      const err = h("p", { class: "err", role: "alert" });
+
+      const answer = async (action, form) => {
+        const f = Object.fromEntries(new FormData(form));
+        const btn = form.querySelector("button[type=submit]");
+        btn.disabled = true; err.textContent = "";
+        try {
+          await call("/estimates/" + doc.id + "/" + action, "POST", { name: f.name, note: f.note || null, agree: !!f.agree, updatedAt: doc.updatedAt });
+          close();
+          await load();
+        } catch (ex) {
+          err.textContent = ex.message;
+          if (ex.status === 409) err.append(" ", h("button", { class: "btn ghost", type: "button", onclick: () => { close(); load(); } }, "Reload"));
+          btn.disabled = false;
+        }
+      };
+
+      let respond = null;
+      if (doc.status === 1) {
+        if (mode === "approve") {
+          const form = h("form", { class: "answer", onsubmit: (e) => { e.preventDefault(); answer("approve", form); } },
+            h("h2", {}, "Approve this " + noun),
+            h("label", {}, "Your full name", h("input", { name: "name", required: true, maxlength: 200, autocomplete: "name" })),
+            h("label", { class: "check" }, h("input", { type: "checkbox", name: "agree", required: true }),
+              h("span", {}, "I approve " + docLabel(doc).toLowerCase() + " for " + money(doc.total) + " and authorize " + data.company + " to do this work as described.")),
+            err,
+            h("div", { class: "actions" }, h("button", { class: "btn", type: "submit" }, "Approve"), h("button", { class: "btn ghost", type: "button", onclick: () => { mode = null; draw(); } }, "Back")));
+          respond = form;
+        } else if (mode === "decline") {
+          const form = h("form", { class: "answer", onsubmit: (e) => { e.preventDefault(); answer("decline", form); } },
+            h("h2", {}, "Decline this " + noun),
+            h("label", {}, "Your full name", h("input", { name: "name", required: true, maxlength: 200, autocomplete: "name" })),
+            h("label", {}, "What would you like changed? (optional)", h("textarea", { name: "note", rows: 3, maxlength: 2000 })),
+            err,
+            h("div", { class: "actions" }, h("button", { class: "btn danger", type: "submit" }, "Decline"), h("button", { class: "btn ghost", type: "button", onclick: () => { mode = null; draw(); } }, "Back")));
+          respond = form;
+        } else {
+          respond = h("div", { class: "answer" },
+            h("p", { style: "margin:0" }, data.company + " is waiting for your answer on this " + noun + "."),
+            h("div", { class: "actions" },
+              h("button", { class: "btn", type: "button", onclick: () => { mode = "approve"; draw(); } }, "Approve"),
+              h("button", { class: "btn ghost", type: "button", onclick: () => { mode = "decline"; draw(); } }, "Decline")));
+        }
+      }
+
+      return h("div", { class: "dlg" },
+        h("div", { class: "dlghead" },
+          h("div", {}, h("div", { class: "jobnum" }, docLabel(doc)), h("h2", { style: "font-size:20px" }, doc.title), badge(DOC_STATUS[doc.status])),
+          h("button", { class: "x", type: "button", "aria-label": "Close", onclick: close }, "×")),
+        doc.respondedBy && h("p", { class: "note" }, (doc.status === 2 ? "Approved" : "Declined") + " by " + doc.respondedBy + " on " + when(doc.respondedAt) + (doc.responseNote ? ": “" + doc.responseNote + "”" : ".")),
+        h("table", {},
+          h("thead", {}, h("tr", {}, h("th", {}, "Description"), h("th", { class: "num hide-sm" }, "Qty"), h("th", { class: "num hide-sm" }, "Price"), h("th", { class: "num" }, "Amount"))),
+          h("tbody", {}, doc.items.map(it => h("tr", {},
+            h("td", {}, it.description, h("div", { class: "sub only-sm", style: "font-size:13px" }, it.quantity + (it.unit ? " " + it.unit : "") + " × " + money(it.unitPrice))),
+            h("td", { class: "num mono hide-sm" }, it.quantity + (it.unit ? " " + it.unit : "")),
+            h("td", { class: "num mono hide-sm" }, money(it.unitPrice)),
+            h("td", { class: "num mono" }, money(it.amount)))))),
+        h("div", { class: "money" },
+          h("div", { class: "trow" }, h("span", {}, "Subtotal"), h("span", { class: "mono" }, money(doc.subtotal))),
+          doc.tax ? h("div", { class: "trow" }, h("span", {}, "Sales tax on materials (" + doc.taxPercent + "%)"), h("span", { class: "mono" }, money(doc.tax))) : null,
+          h("div", { class: "trow big" }, h("span", {}, "Total"), h("span", { class: "mono" }, money(doc.total))),
+          isCO && doc.daysAdded ? h("div", { class: "trow sub" }, h("span", {}, "Schedule"), h("span", {}, (doc.daysAdded > 0 ? "+" : "") + doc.daysAdded + " days")) : null),
+        doc.notes && h("div", {}, h("h2", { style: "font-size:14px;margin-bottom:4px" }, isCO ? "Reason and details" : "Notes"), h("p", { class: "notes" }, doc.notes)),
+        respond);
+    });
+  }
+
+  function invoiceDialog(inv) {
+    openDialog("Invoice #" + inv.number, (close) => h("div", { class: "dlg" },
+      h("div", { class: "dlghead" },
+        h("div", {}, h("div", { class: "jobnum" }, "Invoice #" + inv.number), h("h2", { style: "font-size:20px" }, inv.title), badge(INVOICE_STATE[inv.state])),
+        h("button", { class: "x", type: "button", "aria-label": "Close", onclick: close }, "×")),
+      h("p", { class: "sub", style: "margin:0" }, "Issued " + longDay(inv.issueDate) + (inv.dueDate ? " · Due " + longDay(inv.dueDate) : "")),
+      h("table", {},
+        h("thead", {}, h("tr", {}, h("th", {}, "Description"), h("th", { class: "num" }, "Amount"))),
+        h("tbody", {}, inv.lines.map(l => h("tr", {}, h("td", {}, l.description), h("td", { class: "num mono" }, money(l.amount)))))),
+      h("div", { class: "money" },
+        h("div", { class: "trow big" }, h("span", {}, "Total"), h("span", { class: "mono" }, money(inv.total))),
+        inv.payments.map(p => h("div", { class: "trow sub" }, h("span", {}, "Paid " + day(p.date) + " · " + (PAY_METHOD[p.method] || "Payment")), h("span", { class: "mono" }, "−" + money(p.amount)))),
+        h("div", { class: "trow big" }, h("span", {}, "Balance due"), h("span", { class: "mono" }, money(inv.balance)))),
+      inv.notes && h("p", { class: "notes" }, inv.notes),
+      inv.balance > 0 && h("p", { class: "sub", style: "margin:0" }, "To pay, contact " + data.company + ".")));
+  }
+
+  window.addEventListener("hashchange", () => location.reload());
+  load();
+</script>
+</body>
+</html>

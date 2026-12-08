@@ -331,8 +331,10 @@ public record ScheduleRequest(string? Title, DateOnly? StartDate, DateOnly? EndD
 public record WorkCalendarRequest(List<int>? WorkDays, List<NonWorkdayRequest>? NonWorkdays);
 public record NonWorkdayRequest(DateOnly? Date, string? Name);
 // Clocking in, or switching jobs (BreakMinutes then goes on the job being left).
-public record ClockInRequest(Guid? ProjectId, string? Notes, int? BreakMinutes = null);
-public record ClockOutRequest(int? BreakMinutes, string? Notes);
+// At is when it happened, for a clock-in or clock-out saved on a phone without
+// signal and sent later. Left out, it's now.
+public record ClockInRequest(Guid? ProjectId, string? Notes, int? BreakMinutes = null, DateTime? At = null);
+public record ClockOutRequest(int? BreakMinutes, string? Notes, DateTime? At = null);
 // Time added or fixed by the office. ClockOut can be left empty only on time
 // that's still on the clock.
 public record TimeEntryRequest(Guid? UserId, Guid? ProjectId, DateTime? ClockIn, DateTime? ClockOut, int? BreakMinutes, string? Notes);

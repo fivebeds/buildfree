@@ -21,6 +21,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     public DbSet<ScheduleItem> ScheduleItems => Set<ScheduleItem>();
     public DbSet<NonWorkday> NonWorkdays => Set<NonWorkday>();
     public DbSet<TimeEntry> TimeEntries => Set<TimeEntry>();
+    public DbSet<PortalLink> PortalLinks => Set<PortalLink>();
 
     protected override void OnModelCreating(ModelBuilder b)
     {
@@ -76,5 +77,11 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
         b.Entity<Payment>().HasOne<Invoice>().WithMany().HasForeignKey(p => p.InvoiceId).OnDelete(DeleteBehavior.Cascade);
         b.Entity<Payment>().HasIndex(p => new { p.AccountId, p.InvoiceId });
         b.Entity<Payment>().Property(p => p.Amount).HasPrecision(12, 2);
+
+        // One homeowner portal link per job, found by the hash of its code.
+        // Deleting the job deletes its link.
+        b.Entity<PortalLink>().HasIndex(l => l.CodeHash).IsUnique();
+        b.Entity<PortalLink>().HasIndex(l => l.ProjectId).IsUnique();
+        b.Entity<PortalLink>().HasOne<Project>().WithMany().HasForeignKey(l => l.ProjectId).OnDelete(DeleteBehavior.Cascade);
     }
 }

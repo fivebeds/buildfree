@@ -273,9 +273,17 @@ await step('María', 'Approves the estimate in the customer portal', async () =>
   await M.locator('form.answer input[name=name]').fill('María López')
   await M.locator('form.answer input[name=agree]').check()
   await M.locator('form.answer').getByRole('button', { name: 'Approve', exact: true }).click()
-  await M.getByText('Approved by María López').first().waitFor({ timeout: 10000 })
+  // The answer closes the window and reloads the page; any problem shows in the window instead.
+  await M.locator('dialog[open]').waitFor({ state: 'detached', timeout: 10000 }).catch(async () => {
+    throw new Error('the portal said: ' + await M.locator('dialog[open] .err').innerText().catch(() => '(nothing)'))
+  })
+  let saved = null
+  for (let i = 0; i < 10 && saved?.status !== 2; i++) {
+    await M.waitForTimeout(500)
+    saved = await api(A, 'GET', `/api/estimates/${estimate.id}`)
+  }
+  await M.locator('.rowbtn', { hasText: 'Kitchen remodel' }).filter({ hasText: 'Approved' }).first().waitFor({ timeout: 5000 }).catch(() => {})
   await shot(M, 'maria-approved')
-  const saved = await api(A, 'GET', `/api/estimates/${estimate.id}`)
   check('María', 'Approves the estimate on her iPhone; the office sees who approved it', saved.status === 2 && saved.respondedBy === 'María López')
 }, M)
 

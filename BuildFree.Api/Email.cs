@@ -180,4 +180,34 @@ public static class Emails
             "BuildFree");
 
     static string RoleEs(string role) => role switch { "Owner" => "Dueño", "Office" => "Oficina", _ => "Campo" };
+
+    // "Still clocked in?" (see ClockReminders). English with Spanish below.
+    public static EmailMessage StillClockedIn(string to, string name, string job, DateTime clockInUtc, string link) =>
+        new(to, "You're still clocked in · Sigues con la entrada marcada",
+            $"Hi {name},\n\n" +
+            $"You've been clocked in to {job} since {ReminderText.When(clockInUtc, false)}. " +
+            "If you're done for the day, clock out in BuildFree. If you forgot to clock out earlier, clock out now " +
+            "and tell the office when you really stopped, so they can fix your time.\n\n" +
+            $"{link}\n\n" +
+            "---\n\n" +
+            $"Hola {name}:\n\n" +
+            $"Tienes la entrada marcada en {job} desde el {ReminderText.When(clockInUtc, true)}. " +
+            "Si ya terminaste, marca tu salida en BuildFree. Si se te olvidó marcarla antes, márcala ahora " +
+            "y avisa a la oficina a qué hora paraste de verdad, para que corrijan tus horas.\n\n" +
+            "BuildFree");
+
+    public static EmailMessage StillClockedInOffice(string to, string name, string worker, string job, DateTime clockInUtc, string link)
+    {
+        worker = ReminderText.OneLine(worker);
+        return new(to, $"{worker} is still clocked in · {worker} sigue con la entrada marcada",
+            $"Hi {name},\n\n" +
+            $"{worker} has been clocked in to {job} since {ReminderText.When(clockInUtc, false)}. " +
+            "They may have forgotten to clock out. Check with them, then fix the time on the Time tab before you approve it.\n\n" +
+            $"{link}\n\n" +
+            "---\n\n" +
+            $"Hola {name}:\n\n" +
+            $"{worker} tiene la entrada marcada en {job} desde el {ReminderText.When(clockInUtc, true)}. " +
+            "Puede que se le haya olvidado marcar la salida. Confírmalo y corrige las horas en la pestaña Horas antes de aprobarlas.\n\n" +
+            "BuildFree");
+    }
 }

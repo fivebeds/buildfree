@@ -239,6 +239,8 @@ await step('Luis', 'Clocks in and checks off a to-do', async () => {
 await step('Luis', 'Forgets his password and resets it from the email', async () => {
   const MAILPIT = process.env.MAILPIT
   if (!MAILPIT) { check('Luis', 'Forgot-password email (skipped: no test inbox)', true); return }
+  const wide = await L.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)
+  check('Luis', 'Nothing runs off the side of the phone screen, in Spanish', wide <= 1, wide > 1 ? `${wide}px too wide` : '')
   await L.getByRole('button', { name: 'Cerrar sesión', exact: true }).first().click()
   await L.getByRole('button', { name: '¿Olvidaste tu contraseña?' }).click()
   await L.locator('input[name=email]').fill(`luis.${run}@example.com`)

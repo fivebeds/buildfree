@@ -245,10 +245,11 @@ await step('Laura', 'Logs in and approves the crew’s time', async () => {
   await O.locator('button[type=submit]').first().click()
   await O.locator('.top').waitFor({ timeout: 15000 })
   await O.locator('.tabs').first().getByRole('button', { name: 'Time' }).click()
-  await O.getByRole('button', { name: 'Approve' }).first().waitFor()
+  await O.getByRole('button', { name: 'Approve', exact: true }).first().waitFor()
   await shot(O, 'laura-timesheet')
-  for (let i = 0; i < 3 && await O.getByRole('button', { name: 'Approve' }).count(); i++) {
-    await O.getByRole('button', { name: 'Approve' }).first().click()
+  // exact: "Unapprove" also contains "approve"
+  for (let i = 0; i < 3 && await O.getByRole('button', { name: 'Approve', exact: true }).count(); i++) {
+    await O.getByRole('button', { name: 'Approve', exact: true }).first().click()
     await O.waitForTimeout(1500)
   }
   const week = await api(A, 'GET', '/api/time')
@@ -267,10 +268,11 @@ await step('María', 'Approves the estimate in the customer portal', async () =>
   await shot(M, 'maria-portal')
   const sawLogs = await M.getByText('Demo done, haul-away truck came at 10.').count()
   check('María', 'Opens the customer portal and sees the job’s daily logs', sawLogs > 0)
-  await M.getByRole('button', { name: 'Approve' }).first().click()
+  await M.locator('.attention .rowbtn').first().click() // "Review and approve or decline"
+  await M.locator('dialog[open]').getByRole('button', { name: 'Approve', exact: true }).click()
   await M.locator('form.answer input[name=name]').fill('María López')
-  await M.locator('input[name=agree]').check()
-  await M.locator('form.answer').getByRole('button', { name: 'Approve' }).click()
+  await M.locator('form.answer input[name=agree]').check()
+  await M.locator('form.answer').getByRole('button', { name: 'Approve', exact: true }).click()
   await M.getByText('Approved by María López').first().waitFor({ timeout: 10000 })
   await shot(M, 'maria-approved')
   const saved = await api(A, 'GET', `/api/estimates/${estimate.id}`)

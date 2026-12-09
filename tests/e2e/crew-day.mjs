@@ -5,8 +5,9 @@
 //   José    foreman, on an iPhone (Safari's engine, WebKit): joins from his
 //           invite link, clocks in, posts daily logs with photos, loses signal,
 //           keeps working, and everything is sent when signal comes back
-//   Luis    crew, on an Android phone (Chrome), in Spanish: joins, clocks in
-//           and checks off a to-do
+//   Luis    crew, on an Android phone (Chrome), in Spanish: joins, clocks in,
+//           checks off a to-do, then forgets his password and resets it
+//           from the email (when a test inbox is running; see MAILPIT)
 //   Laura   office, on a computer: logs in and approves the crew's time
 //   María   the homeowner, on her iPhone: opens the customer portal and
 //           approves the estimate
@@ -233,6 +234,36 @@ await step('Luis', 'Clocks in and checks off a to-do', async () => {
   await L.getByRole('button', { name: 'Marcar salida' }).first().click()
   await L.locator('dialog[open] button[type=submit]').click()
   await L.waitForTimeout(1500)
+}, L)
+
+await step('Luis', 'Forgets his password and resets it from the email', async () => {
+  const MAILPIT = process.env.MAILPIT
+  if (!MAILPIT) { check('Luis', 'Forgot-password email (skipped: no test inbox)', true); return }
+  await L.getByRole('button', { name: 'Cerrar sesión', exact: true }).first().click()
+  await L.getByRole('button', { name: '¿Olvidaste tu contraseña?' }).click()
+  await L.locator('input[name=email]').fill(`luis.${run}@example.com`)
+  await L.getByRole('button', { name: 'Enviar enlace' }).click()
+  await L.getByText('Revisa tu correo').waitFor()
+  await shot(L, 'luis-forgot-password-es')
+  let mail = null
+  for (let i = 0; i < 30 && !mail; i++) {
+    await L.waitForTimeout(500)
+    const found = await (await fetch(`${MAILPIT}/api/v1/search?query=${encodeURIComponent(`to:luis.${run}@example.com`)}`)).json()
+    if (found.messages?.length) mail = await (await fetch(`${MAILPIT}/api/v1/message/${found.messages[0].ID}`)).json()
+  }
+  if (!mail) throw new Error('no email arrived in the test inbox')
+  const link = (mail.Text.match(/https?:\/\/\S+#reset=[A-Za-z0-9_-]+/) || [])[0]
+  check('Luis', 'Gets the reset email in Spanish with a link', mail.Subject === 'Restablece tu contraseña de BuildFree' && link, `"${mail.Subject}"`)
+  await L.goto(link)
+  await L.getByRole('button', { name: 'Guardar e iniciar sesión' }).waitFor()
+  await L.locator('input[name=password]').fill('brand-new-pass-456')
+  await L.locator('input[name=confirm]').fill('brand-new-pass-456')
+  await L.getByRole('button', { name: 'Guardar e iniciar sesión' }).click()
+  await L.locator('.top').waitFor({ timeout: 15000 })
+  await shot(L, 'luis-new-password-es')
+  const login = await fetch(BASE + '/api/auth/login', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email: `luis.${run}@example.com`, password: 'brand-new-pass-456' }) })
+  check('Luis', 'Opens the link on his phone, picks a new password and is logged in', login.ok)
 }, L)
 
 /* ---------- Laura (office) on a computer ---------- */

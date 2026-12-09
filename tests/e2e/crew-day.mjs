@@ -1,0 +1,309 @@
+// A trial day on one job, run in real browsers against a running BuildFree.
+//
+// Five people, each on their own device:
+//   Ana     owner, sets the company up (through the API, to save time)
+//   José    foreman, on an iPhone (Safari's engine, WebKit): joins from his
+//           invite link, clocks in, posts daily logs with photos, loses signal,
+//           keeps working, and everything is sent when signal comes back
+//   Luis    crew, on an Android phone (Chrome), in Spanish: joins, clocks in
+//           and checks off a to-do
+//   Laura   office, on a computer: logs in and approves the crew's time
+//   María   the homeowner, on her iPhone: opens the customer portal and
+//           approves the estimate
+//
+// Every step is checked against what the API actually saved. Screenshots go
+// to tests/e2e/out, and a report to tests/e2e/out/report.md (and the GitHub
+// job summary when run there).
+//
+//   BASE=http://localhost:8080 node tests/e2e/crew-day.mjs
+import { chromium, webkit, devices } from 'playwright'
+import fs from 'node:fs'
+import path from 'node:path'
+
+const BASE = (process.env.BASE || 'http://localhost:8080').replace(/\/$/, '')
+const OUT = path.join(path.dirname(new URL(import.meta.url).pathname), 'out')
+fs.mkdirSync(OUT, { recursive: true })
+const PHOTO = path.join(OUT, 'site-photo.png')
+// A small real PNG to upload as a job-site photo.
+fs.writeFileSync(PHOTO, Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAIAAACQkWg2AAAAHklEQVR4nGNgGAWjYBSMglEwCkbBKBgFo2AUDCYAAHggAAGcI5WWAAAAAElFTkSuQmCC', 'base64'))
+
+const results = []
+let shotNo = 0
+function check(who, what, ok, detail = '') {
+  results.push({ who, what, ok: !!ok, detail })
+  console.log(`${ok ? 'PASS' : 'FAIL'}  [${who}] ${what}${detail ? ' — ' + detail : ''}`)
+}
+async function shot(page, name) {
+  const file = `${String(++shotNo).padStart(2, '0')}-${name}.png`
+  await page.screenshot({ path: path.join(OUT, file) }).catch(() => {})
+  return file
+}
+
+/* ---------- The API, for setting up and for checking what was saved ---------- */
+async function api(token, method, url, body) {
+  const res = await fetch(BASE + url, {
+    method,
+    headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: 'Bearer ' + token } : {}) },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  })
+  const text = await res.text()
+  let data = null
+  try { data = text ? JSON.parse(text) : null } catch { data = text }
+  if (!res.ok) throw new Error(`${method} ${url} → ${res.status} ${text.slice(0, 200)}`)
+  return data
+}
+const today = () => new Date().toLocaleDateString('en-CA', { timeZone: 'America/Los_Angeles' })
+const run = Date.now().toString(36)
+
+/* ---------- Browsers ---------- */
+const errorsFor = new Map()
+async function device(browser, options, who, lang = 'en') {
+  const context = await browser.newContext({ ...options, baseURL: BASE })
+  await context.addInitScript((l) => { try { localStorage.setItem('bf_lang', l) } catch {} }, lang)
+  const page = await context.newPage()
+  const errors = []
+  errorsFor.set(who, errors)
+  page.on('pageerror', (e) => errors.push(String(e)))
+  page.on('console', (m) => {
+    if (m.type() === 'error' && !/Failed to load resource|fonts\.g/i.test(m.text())) errors.push(m.text())
+  })
+  page.on('dialog', (d) => d.accept().catch(() => {}))
+  // Outside fonts can't load in CI and don't matter here.
+  await context.route(/fonts\.(googleapis|gstatic)\.com/, (r) => r.abort())
+  return { context, page }
+}
+async function step(who, what, fn, page) {
+  try { await fn() }
+  catch (ex) {
+    const file = page ? await shot(page, 'error-' + who.toLowerCase()) : ''
+    check(who, what, false, String(ex.message || ex).split('\n')[0] + (file ? ` (screenshot ${file})` : ''))
+  }
+}
+
+const wk = await webkit.launch()
+const cr = await chromium.launch()
+
+/* ---------- Ana (owner) sets up the company ---------- */
+const ana = await api(null, 'POST', '/api/auth/signup', {
+  companyName: 'Trial Construction ' + run, name: 'Ana Owner', email: `ana.${run}@example.com`, password: 'trial-pass-123',
+})
+const A = ana.token
+const client = await api(A, 'POST', '/api/clients', { name: 'María López', email: 'maria@example.com', phone: '619-555-0100' })
+const job = await api(A, 'POST', '/api/projects', { name: 'Kitchen remodel', address: '123 Main St, National City, CA', clientId: client.id, startDate: today() })
+await api(A, 'PUT', `/api/projects/${job.id}/status`, { status: 1 })
+const jobName = `#${job.number} Kitchen remodel`
+const todo = await api(A, 'POST', `/api/projects/${job.id}/todos`, { title: 'Pick up tile from supplier' })
+const inviteJose = await api(A, 'POST', '/api/team/invites', { name: 'José Foreman', email: `jose.${run}@example.com`, role: 2 })
+const inviteLuis = await api(A, 'POST', '/api/team/invites', { name: 'Luis Crew', email: `luis.${run}@example.com`, role: 2 })
+const inviteLaura = await api(A, 'POST', '/api/team/invites', { name: 'Laura Office', email: `laura.${run}@example.com`, role: 1 })
+const laura = await api(null, 'POST', '/api/auth/accept-invite', { code: inviteLaura.code, name: 'Laura Office', password: 'trial-pass-123' })
+const estimate = await api(A, 'POST', `/api/projects/${job.id}/estimates`, {
+  title: 'Kitchen remodel', markupPercent: 20, taxPercent: 7.75, notes: 'Cabinets, counters and tile.',
+  items: [
+    { description: 'Demo and haul away', category: 0, quantity: 1, unit: 'job', unitCost: 1800 },
+    { description: 'Cabinets', category: 1, quantity: 12, unit: 'ea', unitCost: 450 },
+  ],
+})
+await api(A, 'PUT', `/api/estimates/${estimate.id}/status`, { status: 1 })
+const portal = await api(A, 'POST', `/api/projects/${job.id}/portal`, {})
+check('Ana', 'Company, job, client, to-do, invites, estimate and customer link set up', true, jobName)
+
+/* ---------- José (foreman) on an iPhone ---------- */
+const jose = await device(wk, devices['iPhone 15'], 'José')
+const J = jose.page
+await step('José', 'Joins from his invite link', async () => {
+  await J.goto('/#join=' + inviteJose.code)
+  await J.getByRole('button', { name: 'Join team' }).waitFor()
+  await J.getByLabel('Choose a password').fill('trial-pass-123')
+  await J.getByRole('button', { name: 'Join team' }).click()
+  await J.locator('.top').waitFor({ timeout: 15000 })
+  await shot(J, 'jose-joined-iphone')
+  check('José', 'Joins from his invite link on an iPhone', true)
+}, J)
+
+await step('José', 'Phone-app setup (home screen)', async () => {
+  const head = await J.evaluate(() => ({
+    manifest: document.querySelector('link[rel=manifest]')?.getAttribute('href'),
+    appleIcon: document.querySelector('link[rel=apple-touch-icon]')?.getAttribute('href'),
+    capable: document.querySelector('meta[name=apple-mobile-web-app-capable]')?.content,
+  }))
+  const manifest = await (await fetch(BASE + '/' + head.manifest)).json()
+  const icons = await Promise.all([...manifest.icons.map((i) => i.src), head.appleIcon].map(async (src) => {
+    const r = await fetch(BASE + '/' + src)
+    const bytes = new Uint8Array(await r.arrayBuffer())
+    return r.ok && bytes[0] === 0x89 && bytes[1] === 0x50 // a real PNG
+  }))
+  check('José', 'Home-screen icon, name and full-screen settings are there', manifest.display === 'standalone' && icons.every(Boolean) && head.capable === 'yes',
+    `manifest "${manifest.name}", ${icons.filter(Boolean).length}/${icons.length} icons are real images`)
+  const sw = await J.evaluate(() => navigator.serviceWorker.ready.then((r) => !!r.active).catch(() => false))
+  check('José', 'The offline helper (service worker) is running on the iPhone', sw)
+}, J)
+
+await step('José', 'Clocks in on the job', async () => {
+  await J.locator('.jobbtn', { hasText: 'Kitchen remodel' }).first().click()
+  await J.getByRole('button', { name: 'Clock in here' }).click()
+  await J.getByRole('button', { name: 'Clock out' }).first().waitFor()
+  const now = await api(laura.token, 'GET', '/api/time/now')
+  check('José', 'Clocks in on the job from his phone', now.some((e) => e.userName === 'José Foreman' && e.projectId === job.id))
+}, J)
+
+await step('José', 'Posts a daily log with a photo', async () => {
+  await J.locator('textarea[name=notes]').fill('Demo done, haul-away truck came at 10.')
+  await J.locator('.photo-pick input[type=file]').setInputFiles(PHOTO)
+  await J.getByRole('button', { name: 'Add log' }).click()
+  await J.waitForTimeout(2500)
+  const logs = await api(A, 'GET', `/api/projects/${job.id}/logs`)
+  const photos = await api(A, 'GET', `/api/projects/${job.id}/photos`)
+  await shot(J, 'jose-log-posted')
+  check('José', 'Posts a daily log with a photo', logs.length === 1 && photos.length === 1, `${logs.length} log, ${photos.length} photo saved`)
+}, J)
+
+await step('José', 'Loses signal and keeps working', async () => {
+  await jose.context.setOffline(true)
+  await J.reload()
+  await J.locator('.top').waitFor({ timeout: 15000 })
+  check('José', 'The app opens on the iPhone with no signal', true)
+  await J.locator('.jobbtn', { hasText: 'Kitchen remodel' }).first().click()
+  await J.locator('textarea[name=notes]').waitFor()
+  await J.locator('textarea[name=notes]').fill('Framing the soffit. No signal in the back yard.')
+  await J.locator('.photo-pick input[type=file]').setInputFiles(PHOTO)
+  await J.getByRole('button', { name: 'Add log' }).click()
+  await J.waitForTimeout(1200)
+  await J.locator('input[name=title]').fill('Order more drywall screws')
+  await J.locator('.todoform button[type=submit]').click()
+  await J.waitForTimeout(800)
+  const waiting = await J.getByText('waiting to send').count()
+  const bar = await J.locator('[role=status]').last().innerText().catch(() => '')
+  await shot(J, 'jose-offline')
+  const logs = await api(A, 'GET', `/api/projects/${job.id}/logs`)
+  check('José', 'A daily log, photo and to-do made with no signal show as waiting', waiting > 0 && /Offline/.test(bar) && logs.length === 1,
+    `bar: "${bar.trim()}"; server still has ${logs.length} log`)
+
+  await jose.context.setOffline(false)
+  await J.evaluate(() => window.dispatchEvent(new Event('online')))
+  let logsAfter = [], photosAfter = [], todos = []
+  for (let i = 0; i < 20; i++) {
+    await J.waitForTimeout(1000)
+    logsAfter = await api(A, 'GET', `/api/projects/${job.id}/logs`)
+    photosAfter = await api(A, 'GET', `/api/projects/${job.id}/photos`)
+    todos = await api(A, 'GET', '/api/todos')
+    if (logsAfter.length === 2 && photosAfter.length === 2 && todos.some((t) => t.title === 'Order more drywall screws')) break
+  }
+  const barAfter = await J.locator('[role=status]').last().innerText().catch(() => '')
+  await shot(J, 'jose-back-online')
+  check('José', 'Everything made offline is sent when signal comes back',
+    logsAfter.length === 2 && photosAfter.length === 2 && todos.some((t) => t.title === 'Order more drywall screws'),
+    `${logsAfter.length} logs, ${photosAfter.length} photos on the server; bar: "${barAfter.trim()}"`)
+}, J)
+
+await step('José', 'Clocks out', async () => {
+  await J.getByRole('button', { name: 'Clock out' }).first().click()
+  await J.locator('dialog[open] button[type=submit]').click()
+  await J.waitForTimeout(1500)
+  const week = await api(A, 'GET', '/api/time')
+  const mine = week.entries.filter((e) => e.userName === 'José Foreman')
+  check('José', 'Clocks out', mine.length === 1 && mine[0].clockOut, `${mine.length} shift, clock-out ${mine[0]?.clockOut ? 'saved' : 'missing'}`)
+}, J)
+
+/* ---------- Luis (crew) on an Android phone, in Spanish ---------- */
+const luis = await device(cr, devices['Pixel 7'], 'Luis', 'es')
+const L = luis.page
+await step('Luis', 'Joins in Spanish', async () => {
+  await L.goto('/#join=' + inviteLuis.code)
+  await L.getByRole('button', { name: 'Unirme al equipo' }).waitFor()
+  await L.getByLabel('Elige una contraseña').fill('trial-pass-123')
+  await L.getByRole('button', { name: 'Unirme al equipo' }).click()
+  await L.locator('.top').waitFor({ timeout: 15000 })
+  const tabs = await L.locator('.tabs').first().innerText()
+  await shot(L, 'luis-joined-android-es')
+  check('Luis', 'Joins on an Android phone and the app is in Spanish', /Trabajos/.test(tabs) && /Horas/.test(tabs), `tabs: ${tabs.replace(/\s+/g, ' ')}`)
+}, L)
+
+await step('Luis', 'Clocks in and checks off a to-do', async () => {
+  await L.locator('.jobbtn', { hasText: 'Kitchen remodel' }).first().click()
+  await L.getByRole('button', { name: 'Marcar entrada aquí' }).click()
+  await L.getByRole('button', { name: 'Marcar salida' }).first().waitFor()
+  await L.locator('label', { hasText: 'Pick up tile from supplier' }).locator('input[type=checkbox]').check()
+  await L.waitForTimeout(1500)
+  const now = await api(laura.token, 'GET', '/api/time/now')
+  const todos = await api(A, 'GET', '/api/todos')
+  await shot(L, 'luis-clocked-in-es')
+  check('Luis', 'Clocks in (Marcar entrada) and checks off a to-do', now.some((e) => e.userName === 'Luis Crew') && todos.find((t) => t.id === todo.id)?.done)
+  await L.getByRole('button', { name: 'Marcar salida' }).first().click()
+  await L.locator('dialog[open] button[type=submit]').click()
+  await L.waitForTimeout(1500)
+}, L)
+
+/* ---------- Laura (office) on a computer ---------- */
+const office = await device(cr, { viewport: { width: 1366, height: 860 } }, 'Laura')
+const O = office.page
+await step('Laura', 'Logs in and approves the crew’s time', async () => {
+  await O.goto('/')
+  await O.locator('input[name=email]').fill(`laura.${run}@example.com`)
+  await O.locator('input[name=password]').fill('trial-pass-123')
+  await O.locator('button[type=submit]').first().click()
+  await O.locator('.top').waitFor({ timeout: 15000 })
+  await O.locator('.tabs').first().getByRole('button', { name: 'Time' }).click()
+  await O.getByRole('button', { name: 'Approve' }).first().waitFor()
+  await shot(O, 'laura-timesheet')
+  for (let i = 0; i < 3 && await O.getByRole('button', { name: 'Approve' }).count(); i++) {
+    await O.getByRole('button', { name: 'Approve' }).first().click()
+    await O.waitForTimeout(1500)
+  }
+  const week = await api(A, 'GET', '/api/time')
+  const approved = week.entries.filter((e) => e.approved).length
+  check('Laura', 'Logs in on a computer and approves the week’s time', approved === week.entries.length && approved >= 2, `${approved} of ${week.entries.length} shifts approved`)
+  const csv = await fetch(BASE + '/api/time/export', { headers: { Authorization: 'Bearer ' + laura.token } }).then((r) => r.text())
+  check('Laura', 'Downloads the payroll spreadsheet', /José Foreman/.test(csv) && /Luis Crew/.test(csv))
+}, O)
+
+/* ---------- María (homeowner) on her iPhone ---------- */
+const maria = await device(wk, devices['iPhone 15'], 'María')
+const M = maria.page
+await step('María', 'Approves the estimate in the customer portal', async () => {
+  await M.goto('/portal.html#' + portal.code)
+  await M.getByText('Kitchen remodel').first().waitFor({ timeout: 15000 })
+  await shot(M, 'maria-portal')
+  const sawLogs = await M.getByText('Demo done, haul-away truck came at 10.').count()
+  check('María', 'Opens the customer portal and sees the job’s daily logs', sawLogs > 0)
+  await M.getByRole('button', { name: 'Approve' }).first().click()
+  await M.locator('form.answer input[name=name]').fill('María López')
+  await M.locator('input[name=agree]').check()
+  await M.locator('form.answer').getByRole('button', { name: 'Approve' }).click()
+  await M.getByText('Approved by María López').first().waitFor({ timeout: 10000 })
+  await shot(M, 'maria-approved')
+  const saved = await api(A, 'GET', `/api/estimates/${estimate.id}`)
+  check('María', 'Approves the estimate on her iPhone; the office sees who approved it', saved.status === 2 && saved.respondedBy === 'María López')
+}, M)
+
+/* ---------- Ana checks the day ---------- */
+await step('Ana', 'Sees the day in the activity feed', async () => {
+  const feed = await api(A, 'GET', '/api/activity?limit=100')
+  const people = new Set(feed.map((a) => a.userName))
+  check('Ana', 'The activity feed shows the whole crew’s day', ['José Foreman', 'Luis Crew', 'Laura Office'].every((n) => people.has(n)),
+    `${feed.length} entries from ${[...people].join(', ')}`)
+})
+
+/* ---------- Errors on any page ---------- */
+for (const [who, errors] of errorsFor) {
+  check(who, 'No errors on the page', errors.length === 0, errors.slice(0, 3).join(' | '))
+}
+
+await wk.close()
+await cr.close()
+
+/* ---------- Report ---------- */
+const failed = results.filter((r) => !r.ok)
+const lines = [
+  `## Crew trial day: ${results.length - failed.length} of ${results.length} checks passed`,
+  '',
+  '| | Who | Check | Details |',
+  '|---|---|---|---|',
+  ...results.map((r) => `| ${r.ok ? '✅' : '❌'} | ${r.who} | ${r.what} | ${String(r.detail).replace(/\|/g, '/').replace(/\n/g, ' ')} |`),
+  '',
+  'Screenshots are in the "crew-trial-screenshots" download on this run.',
+]
+fs.writeFileSync(path.join(OUT, 'report.md'), lines.join('\n'))
+if (process.env.GITHUB_STEP_SUMMARY) fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, lines.join('\n') + '\n')
+process.exit(failed.length ? 1 : 0)

@@ -261,6 +261,8 @@ public class TimeEntry
     public DateTime? ApprovedAt { get; set; }
     // Who last added or changed it by hand (the office), if anyone.
     public string? EditedBy { get; set; }
+    // When the "still clocked in" email went out, so it's sent once per shift (see ClockReminders).
+    public DateTime? ReminderSentAt { get; set; }
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
     public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
 

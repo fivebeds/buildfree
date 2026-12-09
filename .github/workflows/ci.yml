@@ -185,6 +185,7 @@ jobs:
             -e Email__Smtp__Host=localhost \
             -e Email__Smtp__Port=1025 \
             -e Email__Smtp__UseTls=false \
+            -e Reminders__CheckSeconds=2 \
             buildfree
           for i in $(seq 1 60); do
             if curl -sf -o /dev/null http://localhost:8080/api/health; then echo "Container is up"; exit 0; fi

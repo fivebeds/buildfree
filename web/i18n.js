@@ -166,6 +166,14 @@
     "Your shifts": "Tus turnos", "Over 8 h": "Más de 8 h", "Delete this time": "Borrar estas horas", "Hours by job": "Horas por trabajo",
     "Edit time": "Editar horas", "Who": "Quién", "Day": "Día", "Leave clock out blank to keep them on the clock.": "Deja la salida en blanco para que siga trabajando.",
     "Enter the day and the clock-in time.": "Escribe el día y la hora de entrada.",
+    "That’s over 12 hours. If you forgot to clock out, clock out now and tell the office when you really stopped so they can fix your time.": "Ya son más de 12 horas. Si se te olvidó marcar salida, márcala ahora y avisa a la oficina a qué hora paraste de verdad para que corrijan tus horas.",
+    "Over 12 h": "Más de 12 h", "They may have forgotten to clock out": "Puede que se le haya olvidado marcar salida",
+
+    // QuickBooks export
+    "QuickBooks": "QuickBooks", "From": "Desde", "To": "Hasta", "Customers": "Clientes",
+    "Download files for QuickBooks Online, then import them there (Settings, Import data): customers first, then invoices. To keep BuildFree’s invoice numbers, turn on Custom transaction numbers in QuickBooks first.": "Descarga los archivos para QuickBooks Online y luego impórtalos allá (Configuración, Importar datos): primero los clientes y después las facturas. Para conservar los números de factura de BuildFree, activa primero los números de transacción personalizados en QuickBooks.",
+    "Invoices are the sent ones issued on those days (not drafts or void ones), up to 100 at a time. QuickBooks can’t import payments, so the payments file is a list to go by when you record them (New, Receive payment).": "Las facturas son las enviadas con fecha en esos días (no borradores ni anuladas), hasta 100 a la vez. QuickBooks no puede importar pagos, así que el archivo de pagos es una lista para guiarte al registrarlos (Nuevo, Recibir pago).",
+    "Pick up to 366 days at a time.": "Elige hasta 366 días a la vez.",
 
     // Customer portal (office side)
     "Make a new link? The link you sent before will stop working.": "¿Crear un enlace nuevo? El enlace que mandaste antes dejará de funcionar.",
@@ -394,6 +402,8 @@
     [/^(\d+) min break$/, (m) => m[1] + " min de descanso"],
     [/^Approved by (.+)$/, (m) => "Aprobado por " + m[1]],
     [/^· Over 12 h, check it$/, () => "· Más de 12 h, revísalo"],
+    [/^That's (\d+) invoices\. QuickBooks takes up to 100 at a time, so pick fewer days\.$/, (m) => "Son " + m[1] + " facturas. QuickBooks acepta hasta 100 a la vez, así que elige menos días."],
+    [/^That's (\d+) invoice lines\. QuickBooks takes up to 1000 at a time, so pick fewer days\.$/, (m) => "Son " + m[1] + " líneas de factura. QuickBooks acepta hasta 1000 a la vez, así que elige menos días."],
     [/^· Still on the clock after 12 h\. Did they forget to clock out\?$/, () => "· Sigue trabajando después de 12 h. ¿Se le olvidó marcar salida?"],
     [/^Added or changed by (.+)$/, (m) => "Agregado o cambiado por " + m[1]],
     [/^· edited$/, () => "· editado"],

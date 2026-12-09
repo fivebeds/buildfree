@@ -18,6 +18,7 @@
 //
 //   BASE=http://localhost:8080 node tests/e2e/crew-day.mjs
 import { chromium, webkit, devices } from 'playwright'
+import { readFile } from 'node:fs/promises'
 import fs from 'node:fs'
 import path from 'node:path'
 
@@ -290,6 +291,11 @@ await step('Laura', 'Logs in and approves the crew’s time', async () => {
   check('Laura', 'Logs in on a computer and approves the week’s time', approved === week.entries.length && approved >= 2, `${approved} of ${week.entries.length} shifts approved`)
   const csv = await fetch(BASE + '/api/time/export', { headers: { Authorization: 'Bearer ' + laura.token } }).then((r) => r.text())
   check('Laura', 'Downloads the payroll spreadsheet', /José Foreman/.test(csv) && /Luis Crew/.test(csv))
+  await O.locator('.tabs').first().getByRole('button', { name: 'Clients' }).click()
+  const [qb] = await Promise.all([O.waitForEvent('download'), O.getByRole('button', { name: 'Customers', exact: true }).click()])
+  const qbText = await readFile(await qb.path(), 'utf8')
+  check('Laura', 'Downloads the customer list for QuickBooks from the Clients tab', qb.suggestedFilename() === 'quickbooks-customers.csv' &&
+    qbText.includes('Name,Email,Phone') && qbText.includes('María López,maria@example.com,619-555-0100'), qb.suggestedFilename())
 }, O)
 
 /* ---------- María (homeowner) on her iPhone ---------- */

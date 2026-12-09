@@ -411,6 +411,51 @@ call GET /api/activity "$B" "" 200
 call GET "/api/activity?before=not-a-date" "$A" "" 400
 call GET /api/activity "" "" 401
 
+echo "== QuickBooks export"
+# A sent invoice with a discount line (QuickBooks can't import negative lines,
+# so it becomes one line with the total) and a draft (drafts aren't exported).
+call POST "/api/projects/$JOB/invoices" "$A" "{\"title\":\"Progress 2\",\"issueDate\":\"$DAY0\",\"lines\":[{\"description\":\"Cabinets\",\"amount\":300},{\"description\":\"Discount\",\"amount\":-20}]}" 201
+QINV="$(field .id)"
+QNUM="$(field .number)"
+call PUT "/api/invoices/$QINV/status" "$A" '{"status":1}' 200
+call POST "/api/projects/$JOB/invoices" "$A" "{\"title\":\"Draft only\",\"issueDate\":\"$DAY0\",\"lines\":[{\"description\":\"Not sent\",\"amount\":5}]}" 201
+QDRAFT="$(field .id)"
+QBFROM="$(date -u -d '-30 days' +%F)"
+QBTO="$(date -u -d '+2 days' +%F)"
+US_DAY0="$(date -u -d "$DAY0" +%m/%d/%Y)"
+US_DUE="$(date -u -d "$DUE" +%m/%d/%Y)"
+nobom() { sed '1s/^\xEF\xBB\xBF//' /tmp/smoke_file | tr -d '\r'; }
+getfile "/api/quickbooks/invoices?from=$QBFROM&to=$QBTO" "$A" 200
+[[ "$CTYPE" == text/csv* ]] || { echo "FAIL: QuickBooks invoices should be a CSV: $CTYPE"; exit 1; }
+cat > /tmp/qb_expected <<QB
+InvoiceNo,Customer,InvoiceDate,DueDate,Memo,ItemDescription,ItemAmount
+1,Maria Lopez-Garcia,$US_DAY0,$US_DUE,#5225 Kitchen + pantry remodel · Deposit,Deposit 30% of contract,144.00
+1,Maria Lopez-Garcia,$US_DAY0,$US_DUE,#5225 Kitchen + pantry remodel · Deposit,Permit fee,56.00
+$QNUM,Maria Lopez-Garcia,$US_DAY0,$US_DAY0,#5225 Kitchen + pantry remodel · Progress 2,Progress 2: Cabinets \$300.00; Discount -\$20.00,280.00
+QB
+diff <(nobom) /tmp/qb_expected || { echo "FAIL: QuickBooks invoices file wrong (above: what came, then what was expected)"; exit 1; }
+PASS=$((PASS + 1)); echo "ok   QuickBooks invoices: sent ones only, one row per line, discounts folded in"
+getfile "/api/quickbooks/customers" "$A" 200
+diff <(nobom) <(printf 'Name,Email,Phone\nMaria Lopez-Garcia,maria@example.com,\n') || { echo "FAIL: QuickBooks customers file wrong"; exit 1; }
+getfile "/api/quickbooks/payments?from=$QBFROM&to=$QBTO" "$A" 200
+[[ "$(nobom | head -1)" == "Date,Customer,Invoice number,Amount,Method,Reference,Recorded by" && "$(nobom | wc -l)" == "2" ]] \
+  && nobom | grep -Eq '^[0-9]{2}/[0-9]{2}/[0-9]{4},Maria Lopez-Garcia,1,50\.00,Zelle,,Ana$' || { echo "FAIL: QuickBooks payments file wrong:"; nobom; exit 1; }
+PASS=$((PASS + 1)); echo "ok   QuickBooks customers and payments"
+getfile "/api/quickbooks/invoices?from=2020-01-01&to=2020-01-31" "$A" 200
+[[ "$(nobom | wc -l)" == "1" ]] || { echo "FAIL: no invoices in those days should give just the headings"; exit 1; }
+call GET "/api/quickbooks/invoices?from=2026-12-10&to=2026-12-01" "$A" "" 400
+call GET "/api/quickbooks/invoices?from=2025-01-01&to=2026-12-01" "$A" "" 400
+getfile "/api/quickbooks/invoices" "$O" 200
+getfile "/api/quickbooks/invoices" "$F" 403
+getfile "/api/quickbooks/customers" "$F" 403
+getfile "/api/quickbooks/invoices?from=$QBFROM&to=$QBTO" "$B" 200
+[[ "$(nobom | wc -l)" == "1" ]] || { echo "FAIL: company B can export company A's invoices"; exit 1; }
+getfile "/api/quickbooks/customers" "$B" 200
+[[ "$(nobom | wc -l)" == "1" ]] || { echo "FAIL: company B can export company A's clients"; exit 1; }
+call PUT "/api/invoices/$QINV/status" "$A" '{"status":2}' 200
+call DELETE "/api/invoices/$QINV" "$A" "" 204
+call DELETE "/api/invoices/$QDRAFT" "$A" "" 204
+
 echo "== Schedule"
 call POST "/api/projects/$JOB/schedule" "$A" "{\"title\":\"Framing\",\"startDate\":\"2026-12-07\",\"endDate\":\"2026-12-11\",\"assigneeIds\":[\"$FID\",\"$FID\"],\"notes\":\"Walls and roof\"}" 201
 SCH="$(field .id)"
@@ -794,6 +839,31 @@ else
   sleep 2
   [[ "$(inbox "gil$RUN@example.com" | jq '.messages | length')" == "0" ]] || { echo "FAIL: an invite was emailed without being asked"; exit 1; }
   PASS=$((PASS + 1)); echo "ok   invite emails"
+
+  # Still clocked in after 12 hours: Hal's phone had no signal, so his
+  # clock-in from 13 hours ago arrives now. He and the owner and office get
+  # one email for that shift; Frank (field crew, clocked in recently) gets none.
+  call POST /api/team/invites "$A" "{\"name\":\"Hal\",\"email\":\"hal$RUN@example.com\",\"role\":2}" 201
+  call POST /api/auth/accept-invite "" "{\"code\":\"$(field .code)\",\"password\":\"changeme123\"}" 200
+  H="$(field .token)"
+  call GET /api/me "$H" "" 200
+  HID="$(field .id)"
+  call POST /api/time/clock-in "$H" "{\"projectId\":\"$JOB\",\"at\":\"$(date -u -d '-13 hours' +%FT%TZ)\"}" 200
+  wait_mail "hal$RUN@example.com" 1
+  [[ "$(echo "$MAIL" | jq -r .Subject)" == "You're still clocked in · Sigues con la entrada marcada" ]] || { echo "FAIL: reminder subject: $MAIL"; exit 1; }
+  [[ "$(echo "$MAIL" | jq -r .Text)" == *"Hi Hal,"*"clocked in to #5225 Kitchen + pantry remodel since"*"Hola Hal:"* ]] || { echo "FAIL: reminder text: $MAIL"; exit 1; }
+  wait_mail "office$RUN@example.com" 1
+  [[ "$(echo "$MAIL" | jq -r .Subject)" == "Hal is still clocked in · Hal sigue con la entrada marcada" ]] || { echo "FAIL: office reminder subject: $MAIL"; exit 1; }
+  [[ "$(echo "$MAIL" | jq -r .Text)" == *"Hi Olivia,"*"Hal has been clocked in to #5225 Kitchen + pantry remodel"* ]] || { echo "FAIL: office reminder text: $MAIL"; exit 1; }
+  wait_mail "alpha$RUN@example.com" 2
+  [[ "$(echo "$MAIL" | jq -r .Subject)" == "Hal is still clocked in"* ]] || { echo "FAIL: the owner should get the reminder too: $MAIL"; exit 1; }
+  sleep 6
+  [[ "$(inbox "hal$RUN@example.com" | jq '.messages | length')" == "1" && "$(inbox "office$RUN@example.com" | jq '.messages | length')" == "1" ]] || { echo "FAIL: the reminder should go out once per shift"; exit 1; }
+  [[ "$(inbox "field$RUN@example.com" | jq '.messages | length')" == "3" ]] || { echo "FAIL: someone clocked in recently got a reminder"; exit 1; }
+  call GET /api/time/now "$O" "" 200
+  [[ "$(echo "$BODY" | jq -r --arg h "$HID" '.[] | select(.userId == $h) | .reminderSentAt != null')" == "true" ]] || { echo "FAIL: the shift should show the reminder went out: $BODY"; exit 1; }
+  PASS=$((PASS + 1)); echo "ok   still-clocked-in reminders: once, to the person and the office"
+  call DELETE "/api/team/$HID" "$A" "" 204
 fi
 
 echo "== Owner manages roles"

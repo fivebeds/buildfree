@@ -45,6 +45,8 @@ function clockCard(job) {
           h("div", { class: "sub" },
             !here && [onJob ? h("button", { class: "link", type: "button", onclick: () => selectJob(onJob.id) }, open.jobName) : open.jobName, " · "],
             "since " + tcWhen(open.clockIn) + " · ", tcTicker(open.clockIn)))),
+      tcSince(open.clockIn) >= 720 && h("p", { class: "err", role: "status", style: "margin:0" },
+        "That’s over 12 hours. If you forgot to clock out, clock out now and tell the office when you really stopped so they can fix your time."),
       h("div", { class: "quick" },
         h("button", { class: "btn", type: "button", onclick: () => clockOutDialog(open) }, "Clock out"),
         elsewhere
@@ -144,7 +146,8 @@ function onTheClockPanel(now) {
   return h("div", { class: "panel" },
     h("h2", {}, "On the clock now (" + now.length + ")"),
     now.map(e => h("div", { class: "tcnow" }, avatar(e.userName),
-      h("div", {}, h("b", {}, e.userName), h("div", { class: "sub" }, e.jobName + " · since " + tcWhen(e.clockIn))),
+      h("div", {}, h("b", {}, e.userName, tcSince(e.clockIn) >= 720 ? h("span", { class: "pill warn", title: "They may have forgotten to clock out" }, "Over 12 h") : null),
+        h("div", { class: "sub" }, e.jobName + " · since " + tcWhen(e.clockIn))),
       h("span", { class: "mono" }, tcTicker(e.clockIn)))));
 }
 

@@ -304,6 +304,11 @@
     .hide-sm { display: none; }
     .bar { gap: 12px; padding: 0 16px; }
     .tab { padding: 6px 8px; }
+    /* The app's top bar takes two rows on a phone: logo, language and Log out
+       on top, the tabs below, so nothing runs off the side (Spanish is longer). */
+    .top .bar:has(.tabs) { flex-wrap: wrap; height: auto; padding: 8px 16px; row-gap: 4px; }
+    .top .bar:has(.tabs) .logo { margin-right: auto; }
+    .top .bar .tabs { order: 3; flex: 1 0 100%; overflow-x: auto; }
     /* Forms in a row wrap onto two lines instead of squeezing their boxes. */
     .wrap-sm { flex-wrap: wrap; }
     .wrap-sm > input, .todoform input[type=date] { flex: 1 1 140px; }

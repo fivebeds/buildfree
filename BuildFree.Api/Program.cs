@@ -65,6 +65,10 @@ else
     builder.Services.AddSingleton<IPhotoStore>(new DiskPhotoStore(photosPath));
 }
 
+// Email for password reset links and team invites (see Email.cs). Off unless
+// Email:Smtp:Host is set.
+builder.AddEmail();
+
 // Online, a hosting provider's proxy sits in front of the API and passes the
 // visitor's address and https along in X-Forwarded-* headers. Trust them only
 // when the API can't be reached any other way, by setting
@@ -383,6 +387,9 @@ app.MapGet("/api/health", async (AppDbContext db) =>
     await db.Database.CanConnectAsync()
         ? Results.Ok(new { status = "ok" })
         : Results.Json(new { status = "The database can't be reached." }, statusCode: StatusCodes.Status503ServiceUnavailable));
+
+// What the web app needs to know before anyone logs in. No login needed.
+app.MapGet("/api/settings", (IEmailSender email) => Results.Ok(new { email = email.Enabled }));
 
 // ---------- Auth ----------
 
@@ -881,7 +888,7 @@ team.MapGet("/", async (ClaimsPrincipal me, AppDbContext db) =>
 
 // Creates an invite and returns its one-time code. The code is only shown
 // here, so the owner copies the join link right away.
-team.MapPost("/invites", async (InviteRequest r, ClaimsPrincipal me, HttpContext ctx, AppDbContext db) =>
+team.MapPost("/invites", async (InviteRequest r, ClaimsPrincipal me, HttpContext ctx, AppDbContext db, IEmailSender email) =>
 {
     var accountId = AccountId(me);
     var name = Clean(r.Name);
@@ -909,7 +916,16 @@ team.MapPost("/invites", async (InviteRequest r, ClaimsPrincipal me, HttpContext
     db.Invites.Add(invite);
     Feed.Add(db, Me(ctx), "team", $"invited {invite.Name} to join as {invite.Role}");
     await db.SaveChangesAsync();
-    return Results.Created($"/api/team/invites/{invite.Id}", new { invite, code });
+
+    // With sendEmail, the join link is also emailed to them (when email is on).
+    var emailed = false;
+    if (r.SendEmail && email.Enabled)
+    {
+        var company = await db.Accounts.Where(a => a.Id == accountId).Select(a => a.Name).FirstOrDefaultAsync();
+        emailed = email.Queue(Emails.Invite(invite.Email, invite.Name, invite.InvitedBy, company, invite.Role.ToString(),
+            email.AppUrl + "/#join=" + code, r.Lang));
+    }
+    return Results.Created($"/api/team/invites/{invite.Id}", new { invite, code, emailed });
 }).AddEndpointFilter(OwnerOnly);
 
 team.MapDelete("/invites/{id:guid}", async (Guid id, ClaimsPrincipal me, HttpContext ctx, AppDbContext db) =>
@@ -1028,6 +1044,29 @@ app.MapPut("/api/me/password", async (PasswordChangeRequest r, HttpContext ctx, 
     LoginGuard.Clear(user.Email);
     return Results.Ok(new { token = MakeToken(user) });
 }).RequireAuthorization().RequireRateLimiting("auth");
+
+// "Forgot password?" on the log in screen: emails a reset link that works once
+// and expires in 24 hours. The answer is the same whether or not the email has
+// an account, so nobody can use it to find out who's registered. One address
+// gets at most 3 of these emails an hour.
+app.MapPost("/api/auth/forgot-password", async (ForgotPasswordRequest r, AppDbContext db, IEmailSender email) =>
+{
+    if (!email.Enabled)
+        return Results.Json(new { error = "BuildFree can't send email yet. Ask your company's owner for a password reset link." },
+            statusCode: StatusCodes.Status501NotImplemented);
+    var address = Clean(r.Email)?.ToLowerInvariant();
+    if (!LooksLikeEmail(address)) return Bad("Enter a valid email address.");
+    var user = await db.Users.FirstOrDefaultAsync(u => u.Email == address);
+    // Looked up either way, so both answers take about as long.
+    var userAccount = user?.AccountId ?? Guid.Empty;
+    var company = await db.Accounts.Where(a => a.Id == userAccount).Select(a => a.Name).FirstOrDefaultAsync();
+    if (user is not null && ResetEmailGuard.Allow(user.Email))
+    {
+        var code = ResetCodes.Make(keyBytes, user, DateTime.UtcNow.Add(ResetCodes.Lifetime));
+        email.Queue(Emails.PasswordReset(user.Email, user.Name, company, email.AppUrl + "/#reset=" + code, r.Lang));
+    }
+    return Results.Ok(new { sent = true });
+}).RequireRateLimiting("auth");
 
 // What the reset screen shows before the person picks a new password. No login needed.
 app.MapGet("/api/password-resets/{code}", async (string code, AppDbContext db) =>

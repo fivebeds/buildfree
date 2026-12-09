@@ -14,7 +14,7 @@ Sign up and log in, create clients and projects, and post daily logs with job ph
 
 ## Later
 
-Email (including "Forgot password?" for owners), online payments, and QuickBooks export.
+Online payments, a reminder to anyone still clocked in after 12 hours, and QuickBooks export.
 
 ## Stack
 
@@ -51,6 +51,7 @@ All endpoints except sign up and log in need `Authorization: Bearer <token>`. Ev
 | Method | Path | What it does |
 |---|---|---|
 | GET | `/api/health` | No login needed. 200 when the API is up and can reach the database, 503 when it can't (for the host's health check) |
+| GET | `/api/settings` | No login needed. `{ email }`: whether BuildFree can send email (the log in screen shows "Forgot password?" when it can) |
 | POST | `/api/auth/signup` | Create a company and its first user, returns a token |
 | POST | `/api/auth/login` | Log in, returns a token |
 | GET, POST | `/api/clients` | List or add clients |
@@ -93,7 +94,7 @@ All endpoints except sign up and log in need `Authorization: Bearer <token>`. Ev
 | POST | `/api/portal/{code}/estimates/{id}/decline` | No login. The customer declines it: `name`, optional `note`, and `updatedAt` |
 | GET | `/api/me` | Who is logged in: name, email, role and company |
 | GET | `/api/team` | Everyone on the team, plus invites that haven't been used yet |
-| POST | `/api/team/invites` | Owner only. Invite someone by name, email and role; returns a one-time join code |
+| POST | `/api/team/invites` | Owner only. Invite someone by name, email and role; returns a one-time join code. With `sendEmail: true` (and email on) the join link is also emailed, in `lang` `en` or `es`; `emailed` says whether it was |
 | DELETE | `/api/team/invites/{id}` | Owner only. Cancel an invite |
 | PUT | `/api/team/{userId}/role` | Owner only. Change someone's role: 0 Owner, 1 Office, 2 Field |
 | DELETE | `/api/team/{userId}` | Owner only. Remove someone; they're locked out right away, clocked out if they're on the clock, and their logs, photos and time stay |
@@ -102,6 +103,7 @@ All endpoints except sign up and log in need `Authorization: Bearer <token>`. Ev
 | PUT | `/api/me/password` | Change your own password (current and new password). Returns a new token and logs you out on every other device |
 | POST | `/api/team/{userId}/reset-link` | Owner only. Make a password reset code for someone on the team; it works once and expires in 24 hours |
 | GET | `/api/password-resets/{code}` | No login needed. What the reset screen shows: company, name, email |
+| POST | `/api/auth/forgot-password` | No login needed. Emails a reset link to `email`, in `lang` `en` or `es`. Same answer whether or not the email has an account; at most 3 emails an hour to one address. 501 when email is off |
 | POST | `/api/auth/reset-password` | No login needed. Set a new password from a reset code; returns a token |
 | GET, POST | `/api/projects/{id}/estimates` | Owner and office only. List a job's estimates with totals, or create one |
 | GET, PUT, DELETE | `/api/estimates/{id}` | Owner and office only. Get, save (details plus the full list of line items) or delete an estimate |
@@ -200,7 +202,7 @@ Only a fingerprint (SHA-256 hash) of each link's code is stored, so a lost link 
 
 ## Team members
 
-Each person gets their own login. Whoever signs up is the company's owner. The owner invites people from the Team tab by name, email and role, and gets a join link to text or email them (BuildFree doesn't send email yet). The link works once and expires after 7 days. Only a fingerprint (SHA-256 hash) of the code is stored, so a lost link can't be shown again; the owner makes a new one instead.
+Each person gets their own login. Whoever signs up is the company's owner. The owner invites people from the Team tab by name, email and role, and gets a join link to text or email them. When email is on (see "Email"), "Email the link to them" sends it too. The link works once and expires after 7 days. Only a fingerprint (SHA-256 hash) of the code is stored, so a lost link can't be shown again; the owner makes a new one instead.
 
 | Role | Can do |
 |---|---|
@@ -216,12 +218,31 @@ If your local database was created before team members existed, reset it once wi
 
 - **Password guessing:** after 5 wrong passwords for one email in 15 minutes, logins for that email are refused until the 15 minutes are up. On top of that, one network gets 60 tries a minute at logging in, signing up, invite and reset links, and changing passwords (`RateLimits:AuthPerMinute`). Both reset when the API restarts.
 - **Passwords:** 8 to 72 characters (BCrypt, which stores them, only uses the first 72 bytes). Logins take the same time whether or not the email is registered.
-- **Forgotten passwords:** the owner opens the Team tab, clicks Reset password next to the person, and texts or emails them the link. It works once and expires in 24 hours. An owner who forgets their own password needs another owner to do this until BuildFree can send email.
+- **Forgotten passwords:** with email on, anyone (owners included) taps "Forgot password?" on the log in screen and gets a reset link by email. The answer is the same whether or not the email has an account, so nobody can use it to find out who's registered, and one address gets at most 3 of these emails an hour. The owner can also open the Team tab, click Reset password next to the person, and text or email them the link. Either way it works once and expires in 24 hours. Without email, an owner who forgets their own password needs another owner.
 - **Changing a password** (Team tab, Change password next to your name) or resetting it logs that person out on every other device. Every login token carries a fingerprint of the password, and the API checks it on each request.
 - **Which websites can call the API:** set `Cors:Origins` to the web app's address. Outside development with nothing set, no other website can call it.
 - Every response tells browsers not to guess file types, not to show the API inside another site, and not to send the page address along.
 
 Behind a hosting provider's proxy, set `Proxy:TrustForwardedHeaders` to `true` so the API sees each visitor's real address (see "Going online"). Without it, every visitor shares one network limit.
+
+## Email
+
+BuildFree emails password reset links ("Forgot password?") and, when the owner asks, team invites. Emails are plain text, in English or Spanish (whichever the person's app is set to). Email is off until `Email__Smtp__Host` is set; without it everything works as before and links are copied and texted.
+
+Any email service that takes SMTP works: Azure Communication Services (included with Microsoft's nonprofit grant), SendGrid, Amazon SES, or a Microsoft 365 or Gmail mailbox.
+
+| Setting | Value |
+|---|---|
+| `Email__Smtp__Host` | The service's SMTP server, for example `smtp.azurecomm.net` |
+| `Email__Smtp__Port` | `587` (the default) |
+| `Email__Smtp__Username`, `Email__Smtp__Password` | The service's SMTP login |
+| `Email__From` | The address emails come from, for example `no-reply@chcorg.net`. The service has to allow sending from it (usually by verifying the domain) |
+| `Email__FromName` | The name people see, `BuildFree` by default |
+| `App__Url` | The web app's public address, like `https://app.chcorg.net`, used for links in emails. Required when email is on |
+
+The API refuses to start if `Email__Smtp__Host` is set without `Email__From` or `App__Url`. Emails are sent in the background (three tries, then the failure is in the API log), so a slow mail server never holds up the app. `Email__Smtp__UseTls` is `true` by default (STARTTLS); set it to `false` only for a local test inbox.
+
+The checks on every pull request turn email on with [Mailpit](https://mailpit.axllent.org) as a test inbox and read what arrives: the reset link works once, Spanish emails are in Spanish, an address with no account gets nothing, and invites have the same link the owner sees. The crew trial day has a crew member reset a forgotten password from the email on his phone.
 
 ## Tests
 
@@ -294,6 +315,7 @@ Other S3-compatible services work too (set `Photos__S3__Region` if they need a r
 | `Jwt__Key` | A long random secret, 32+ characters. Generate one once and keep it (changing it logs everyone out) |
 | `Proxy__TrustForwardedHeaders` | `true`, since the host's proxy sits in front of the container |
 | `Cors__Origins` | Leave empty. Only needed if the web app is hosted at a different address from the API |
+| `App__Url` and `Email__*` | To turn on email (reset links and invites); see "Email" |
 
 Never commit these to git. Put them in the host's settings or secrets screen.
 
@@ -301,4 +323,4 @@ Never commit these to git. Put them in the host's settings or secrets screen.
 
 ## Status
 
-Early. Milestone 1 is feature complete, in English and Spanish, with the phone app, and ready to host. CHCO is waiting on Microsoft's nonprofit grant to host it on Azure. After that: a trial on one real job, a test on a real iPhone and Android phone, and email.
+Early. Milestone 1 is feature complete, in English and Spanish, with the phone app, and ready to host. CHCO is waiting on Microsoft's nonprofit grant to host it on Azure. Email (reset links and invites) is built and tested with a test inbox, and switches on with the email settings. After going online: a trial on one real job and a test on a real iPhone and Android phone.

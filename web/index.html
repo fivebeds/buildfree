@@ -304,6 +304,11 @@
     .hide-sm { display: none; }
     .bar { gap: 12px; padding: 0 16px; }
     .tab { padding: 6px 8px; }
+    /* The app's top bar takes two rows on a phone: logo, language and Log out
+       on top, the tabs below, so nothing runs off the side (Spanish is longer). */
+    .top .bar:has(.tabs) { flex-wrap: wrap; height: auto; padding: 8px 16px; row-gap: 4px; }
+    .top .bar:has(.tabs) .logo { margin-right: auto; }
+    .top .bar .tabs { order: 3; flex: 1 0 100%; overflow-x: auto; }
     /* Forms in a row wrap onto two lines instead of squeezing their boxes. */
     .wrap-sm { flex-wrap: wrap; }
     .wrap-sm > input, .todoform input[type=date] { flex: 1 1 140px; }
@@ -403,6 +408,7 @@
   function authView(mode = "login") {
     const signup = mode === "signup";
     const err = h("p", { class: "err", role: "alert" });
+    const forgot = h("div", { style: "text-align:center" });
     const form = h("form", { class: "card", onsubmit: async (e) => {
       e.preventDefault();
       const f = Object.fromEntries(new FormData(form));
@@ -424,8 +430,49 @@
       h("button", { class: "btn", type: "submit" }, signup ? "Create account" : "Log in"),
       h("button", { class: "link", type: "button", onclick: () => mount(authView(signup ? "login" : "signup")) },
         signup ? "Already have an account? Log in" : "New here? Create an account"),
-      !signup && h("p", { class: "sub", style: "margin:0;text-align:center" }, "Forgot your password? Ask your company’s owner for a reset link from the Team page.")
+      !signup && forgot
     );
+    // "Forgot password?" emails a reset link when BuildFree can send email;
+    // otherwise the owner makes one from the Team page.
+    if (!signup) emailEnabled().then((on) => forgot.replaceChildren(on
+      ? h("button", { class: "link", type: "button", onclick: () => mount(forgotView($("input[name=email]", form).value)) }, "Forgot password?")
+      : h("p", { class: "sub", style: "margin:0;text-align:center" }, "Forgot your password? Ask your company’s owner for a reset link from the Team page.")));
+    return h("div", { class: "auth" }, form);
+  }
+
+  // Whether BuildFree can send email (asked once).
+  let emailOn = null;
+  async function emailEnabled() {
+    if (emailOn === null) {
+      try { emailOn = !!(await api("/api/settings")).email; } catch { return false; }
+    }
+    return emailOn;
+  }
+  const lang = () => (window.bfLang ? window.bfLang() : "en");
+
+  function forgotView(email) {
+    const err = h("p", { class: "err", role: "alert" });
+    const back = h("button", { class: "link", type: "button", onclick: () => mount(authView()) }, "Back to log in");
+    const form = h("form", { class: "card", onsubmit: async (e) => {
+      e.preventDefault();
+      const btn = $("button[type=submit]", form);
+      btn.disabled = true; err.textContent = "";
+      try {
+        await api("/api/auth/forgot-password", "POST", { email: $("input[name=email]", form).value, lang: lang() });
+        form.replaceChildren(
+          h("div", { class: "logo" }, h("i"), "BuildFree"),
+          h("h1", {}, "Check your email"),
+          h("p", { class: "sub", style: "margin:0" }, "If that email has a BuildFree login, we sent it a link to set a new password. It can take a few minutes; check your spam folder too."),
+          back);
+      } catch (ex) { err.textContent = ex.message; btn.disabled = false; }
+    } },
+      h("div", { class: "logo" }, h("i"), "BuildFree"),
+      h("h1", {}, "Reset your password"),
+      h("p", { class: "sub", style: "margin:0" }, "Enter the email you log in with and we’ll send you a link to set a new password."),
+      h("label", {}, "Email", h("input", { name: "email", type: "email", required: true, autocomplete: "email", value: email || "" })),
+      err,
+      h("button", { class: "btn", type: "submit" }, "Send link"),
+      back);
     return h("div", { class: "auth" }, form);
   }
   function field(text, name, type = "text", auto) {
@@ -1135,7 +1182,7 @@
           h("div", { class: "tools" }, owner && [
             h("button", { class: "link", title: "Makes a new link. The old one stops working.", onclick: async () => {
               err.textContent = "";
-              try { const out = await api("/api/team/invites", "POST", { name: i.name, email: i.email, role: i.role }); await refresh(); linkDialog(out); }
+              try { const out = await api("/api/team/invites", "POST", { name: i.name, email: i.email, role: i.role, sendEmail: await emailEnabled(), lang: lang() }); await refresh(); linkDialog(out); }
               catch (ex) { err.textContent = ex.message; }
             } }, "New link"),
             h("button", { class: "link danger", onclick: () => confirmDelete("Cancel the invite for " + i.name + "? Their link stops working.", "/api/team/invites/" + i.id) }, "Cancel")]))))) : null,
@@ -1145,14 +1192,16 @@
         h("ul", { class: "roles" }, ROLES.map(r => h("li", {}, h("b", {}, r.label + ": "), r.about)))));
   }
 
-  function inviteDialog() {
+  async function inviteDialog() {
+    const canEmail = await emailEnabled();
     dialog("Invite someone", [
       h("label", {}, "Name", h("input", { name: "name", required: true, maxlength: 200, placeholder: "Frank Ruiz" })),
       h("label", {}, "Email", h("input", { name: "email", type: "email", required: true, placeholder: "frank@example.com" })),
       h("label", {}, "Role", h("select", { name: "role" },
-        ROLES.map((r, i) => h("option", { value: i, selected: i === 2 ? "" : false }, r.label + " — " + r.about))))
-    ], "Create invite link", async (f) => {
-      const out = await api("/api/team/invites", "POST", { name: f.name, email: f.email, role: +f.role });
+        ROLES.map((r, i) => h("option", { value: i, selected: i === 2 ? "" : false }, r.label + " — " + r.about)))),
+      canEmail && h("label", { class: "check" }, h("input", { type: "checkbox", name: "sendEmail", checked: "" }), "Email the link to them")
+    ], canEmail ? "Send invite" : "Create invite link", async (f) => {
+      const out = await api("/api/team/invites", "POST", { name: f.name, email: f.email, role: +f.role, sendEmail: !!f.sendEmail, lang: lang() });
       linkDialog(out);
     });
   }
@@ -1162,8 +1211,9 @@
     const link = location.href.split("#")[0] + "#join=" + out.code;
     const first = out.invite.name.split(" ")[0];
     shareLinkDialog({
-      title: "Send this link to " + first,
-      note: "Text or email it to " + first + ". It works once and expires in 7 days. You won’t see this link again, but you can make a new one from the Team page.",
+      title: out.emailed ? "Invite sent to " + first : "Send this link to " + first,
+      note: (out.emailed ? "We emailed the link to " + out.invite.email + ". You can also text it. " : "Text or email it to " + first + ". ") +
+        "It works once and expires in 7 days. You won’t see this link again, but you can make a new one from the Team page.",
       link, email: out.invite.email, subject: "Join our team on BuildFree",
       msg: "You're invited to join our team on BuildFree. Set up your login here: " + link
     });

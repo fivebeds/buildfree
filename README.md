@@ -14,7 +14,7 @@ Sign up and log in, create clients and projects, and post daily logs with job ph
 
 ## Later
 
-Online payments, a reminder to anyone still clocked in after 12 hours, and QuickBooks export.
+Online payments, and syncing with QuickBooks directly (today it's a file export and import).
 
 ## Stack
 
@@ -74,6 +74,9 @@ All endpoints except sign up and log in need `Authorization: Bearer <token>`. Ev
 | POST | `/api/time` | Owner and office only. Add time by hand: `userId`, `projectId`, `clockIn`, `clockOut`, `breakMinutes`, `notes` |
 | PUT, DELETE | `/api/time/{id}` | Owner and office only. Fix or delete time (not once it's approved) |
 | POST | `/api/time/approve` | Owner and office only. Approve `entryIds`, or unapprove them with `"approved": false` |
+| GET | `/api/quickbooks/customers` | Owner and office only. Every client, as a CSV file QuickBooks Online can import |
+| GET | `/api/quickbooks/invoices` | Owner and office only. Sent invoices issued between `from` and `to` (this month so far by default), as a CSV file QuickBooks Online can import; up to 100 invoices |
+| GET | `/api/quickbooks/payments` | Owner and office only. Payments between `from` and `to`, as a CSV list for recording them in QuickBooks |
 | GET, PUT | `/api/work-calendar` | The weekdays the company works (0 Sunday to 6 Saturday) and its days off. Changing it is owner and office only; it replaces the whole list |
 | GET, POST | `/api/projects/{id}/logs` | List or add daily logs for a job |
 | PUT, DELETE | `/api/logs/{id}` | Edit or delete a daily log (deleting removes its photos) |
@@ -146,6 +149,16 @@ Payments are recorded against an invoice and can't be more than what's still owe
 
 The job's billing summary compares the revised contract (approved estimate plus approved change orders) with what's been invoiced and paid. Drafts and void invoices don't count as invoiced. The printed invoice shows the lines, payments received and the balance due. Field crew can't see invoices.
 
+## QuickBooks
+
+So the office doesn't type invoices in twice, the Clients tab has a QuickBooks section (owner and office) with three downloads for QuickBooks Online:
+
+- **Customers:** every client, with email and phone.
+- **Invoices:** the sent invoices issued between two dates (this month so far to start), not drafts or void ones. One row per line, with BuildFree's invoice number, the customer (the job's client, or the job itself when it has none), invoice and due date (the invoice date when there's no due date), and the job and title as the memo. QuickBooks can't import negative lines, so an invoice with a credit becomes one line with its total, and the lines are listed in the description.
+- **Payments:** QuickBooks can't import payments, so this is a list (date, customer, invoice number, amount, method, reference) to go by when recording them in QuickBooks with + New, Receive payment.
+
+In QuickBooks, go to Settings, Import data and import the customers first, then the invoices. To keep BuildFree's invoice numbers, turn on Custom transaction numbers in QuickBooks first. QuickBooks takes up to 100 invoices and 1,000 rows a file, and doesn't import invoices this way once sales tax is set up in it. Dates are month/day/year, as US QuickBooks expects.
+
 ## Schedule
 
 Each job has a schedule: the work, inspections and deliveries, each with a start and end date (one day if the end is left blank), the people assigned and notes. The owner and office plan it; anyone can check an item off. An item that isn't done after its end date shows as late, and items running more than a day show how many workdays they take.
@@ -163,6 +176,8 @@ The Time tab shows a week of time, Monday to Sunday: your own, or for the owner 
 The owner and office see who's on the clock now, add time someone forgot, fix mistakes (fixed time is marked "edited"), approve each person's week and download the week as a CSV file for payroll. Approved time is locked until it's unapproved. Days and weeks are Pacific time, and a whole shift counts on the day it started. Field crew see only their own time and can't change it after clocking out; the office fixes it.
 
 Clocking in or out on a phone without signal is saved on the phone and sent when signal comes back, with the time it really happened (see "Phone app and bad signal"). The API accepts that time if it's not in the future and no more than 3 days old, comes after the clock-in it closes, and isn't before the person's last clock-out. Anything older is for the office to add by hand.
+
+When email is on, anyone still on the clock 12 hours after clocking in (usually because they forgot to clock out) gets a reminder email, and so do the owners and office, once per shift. The email is in English with Spanish below, and asks them to clock out and tell the office when they really stopped. The app shows the same warning on that person's clock and flags them in "On the clock now". `Reminders__ClockedInHours` (12) and `Reminders__CheckSeconds` (300, how often it looks) change it.
 
 Time is a payroll record, so it stays when a job is deleted (it keeps the job's name) and when someone leaves the team (if they were on the clock, they're clocked out then). Clocking in and out, fixes and approvals show in the office's activity feed, not the field crew's.
 
@@ -227,7 +242,7 @@ Behind a hosting provider's proxy, set `Proxy:TrustForwardedHeaders` to `true` s
 
 ## Email
 
-BuildFree emails password reset links ("Forgot password?") and, when the owner asks, team invites. Emails are plain text, in English or Spanish (whichever the person's app is set to). Email is off until `Email__Smtp__Host` is set; without it everything works as before and links are copied and texted.
+BuildFree emails password reset links ("Forgot password?") team invites when the owner asks, and a reminder to anyone still clocked in after 12 hours (see "Time clock"). Emails are plain text, in English or Spanish (whichever the person's app is set to; the clock reminder has both). Email is off until `Email__Smtp__Host` is set; without it everything works as before and links are copied and texted.
 
 Any email service that takes SMTP works: Azure Communication Services (included with Microsoft's nonprofit grant), SendGrid, Amazon SES, or a Microsoft 365 or Gmail mailbox.
 
@@ -242,7 +257,7 @@ Any email service that takes SMTP works: Azure Communication Services (included 
 
 The API refuses to start if `Email__Smtp__Host` is set without `Email__From` or `App__Url`. Emails are sent in the background (three tries, then the failure is in the API log), so a slow mail server never holds up the app. `Email__Smtp__UseTls` is `true` by default (STARTTLS); set it to `false` only for a local test inbox.
 
-The checks on every pull request turn email on with [Mailpit](https://mailpit.axllent.org) as a test inbox and read what arrives: the reset link works once, Spanish emails are in Spanish, an address with no account gets nothing, and invites have the same link the owner sees. The crew trial day has a crew member reset a forgotten password from the email on his phone.
+The checks on every pull request turn email on with [Mailpit](https://mailpit.axllent.org) as a test inbox and read what arrives: the reset link works once, Spanish emails are in Spanish, an address with no account gets nothing, invites have the same link the owner sees, and someone clocked in 13 hours ago gets one reminder, as do the owner and office. The crew trial day has a crew member reset a forgotten password from the email on his phone.
 
 ## Tests
 
@@ -315,7 +330,7 @@ Other S3-compatible services work too (set `Photos__S3__Region` if they need a r
 | `Jwt__Key` | A long random secret, 32+ characters. Generate one once and keep it (changing it logs everyone out) |
 | `Proxy__TrustForwardedHeaders` | `true`, since the host's proxy sits in front of the container |
 | `Cors__Origins` | Leave empty. Only needed if the web app is hosted at a different address from the API |
-| `App__Url` and `Email__*` | To turn on email (reset links and invites); see "Email" |
+| `App__Url` and `Email__*` | To turn on email (reset links, invites and clock reminders); see "Email" |
 
 Never commit these to git. Put them in the host's settings or secrets screen.
 
@@ -323,4 +338,4 @@ Never commit these to git. Put them in the host's settings or secrets screen.
 
 ## Status
 
-Early. Milestone 1 is feature complete, in English and Spanish, with the phone app, and ready to host. CHCO is waiting on Microsoft's nonprofit grant to host it on Azure. Email (reset links and invites) is built and tested with a test inbox, and switches on with the email settings. After going online: a trial on one real job and a test on a real iPhone and Android phone.
+Early. Milestone 1 is feature complete, in English and Spanish, with the phone app, and ready to host. CHCO is waiting on Microsoft's nonprofit grant to host it on Azure. Email (reset links, invites and clock reminders) is built and tested with a test inbox, and switches on with the email settings. Invoices and customers export to QuickBooks Online. After going online: a trial on one real job and a test on a real iPhone and Android phone.

@@ -193,6 +193,7 @@
   .tcshift b { font-weight: 500; color: var(--text); }
   .tcshift .pill { margin-left: 6px; }
   .pill.ok { border-color: var(--b-active); color: var(--b-active); }
+  .pill.warn { border-color: var(--err); color: var(--err); margin-left: 6px; }
   .tcnow { display: grid; grid-template-columns: 26px 1fr auto; gap: 10px; align-items: center; }
   .tcnow b { font-weight: 500; }
   .tcnow .sub { font-size: 13px; }
@@ -1139,7 +1140,8 @@
               h("span", { class: "sub hide-sm mono" }, c.phone || "No phone"),
               canManage() && h("div", { class: "tools" },
                 h("button", { class: "link", onclick: () => clientDialog(c) }, "Edit"),
-                h("button", { class: "link danger", onclick: () => confirmDelete("Delete client “" + c.name + "”? Their jobs are kept.", "/api/clients/" + c.id) }, "Delete"))))));
+                h("button", { class: "link danger", onclick: () => confirmDelete("Delete client “" + c.name + "”? Their jobs are kept.", "/api/clients/" + c.id) }, "Delete"))))),
+      quickbooksPanel());
   }
 
   /* ---------- Team ---------- */
@@ -1370,6 +1372,7 @@
 <script src="estimates.js"></script>
 <script src="invoices.js"></script>
 <script src="time.js"></script>
+<script src="quickbooks.js"></script>
 <script src="portal-admin.js"></script>
 </body>
 </html>

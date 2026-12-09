@@ -68,6 +68,7 @@ else
 // Email for password reset links and team invites (see Email.cs). Off unless
 // Email:Smtp:Host is set.
 builder.AddEmail();
+builder.Services.AddHostedService<ClockReminders>();
 
 // Online, a hosting provider's proxy sits in front of the API and passes the
 // visitor's address and https along in X-Forwarded-* headers. Trust them only
@@ -1097,6 +1098,7 @@ app.MapInvoices();
 app.MapActivity();
 app.MapSchedule();
 app.MapTimeClock();
+app.MapQuickBooks();
 app.MapPortal();
 
 app.Run();

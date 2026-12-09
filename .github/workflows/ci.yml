@@ -4,8 +4,8 @@
 #   photos-s3 the same, with photos kept in S3-compatible storage (Adobe's
 #             S3Mock stands in for Cloudflare R2)
 #   docker    builds the container image a host would run, starts it the way a
-#             host would (production settings, DATABASE_URL) and runs the
-#             same checks against it
+#             host would (production settings, DATABASE_URL, email turned on
+#             with Mailpit as a test inbox) and runs the same checks against it
 name: Build and test
 
 on:
@@ -160,6 +160,13 @@ jobs:
           --health-interval 5s
           --health-timeout 5s
           --health-retries 10
+      # A test inbox: catches every email the API sends (SMTP on 1025) and
+      # lets tests/smoke.sh read them (on 8025).
+      mailpit:
+        image: axllent/mailpit
+        ports:
+          - 1025:1025
+          - 8025:8025
 
     steps:
       - uses: actions/checkout@v6
@@ -173,6 +180,11 @@ jobs:
             -e DATABASE_URL=postgres://buildfree:buildfree@localhost:5432/buildfree \
             -e Jwt__Key=ci-only-key-not-secret-0123456789abcdefghij \
             -e Proxy__TrustForwardedHeaders=true \
+            -e App__Url=http://localhost:8080 \
+            -e Email__From=no-reply@buildfree.test \
+            -e Email__Smtp__Host=localhost \
+            -e Email__Smtp__Port=1025 \
+            -e Email__Smtp__UseTls=false \
             buildfree
           for i in $(seq 1 60); do
             if curl -sf -o /dev/null http://localhost:8080/api/health; then echo "Container is up"; exit 0; fi
@@ -181,7 +193,7 @@ jobs:
           echo "Container did not start:"; docker logs app; exit 1
 
       - name: Run end-to-end checks against the container
-        run: API=http://localhost:8080 bash tests/smoke.sh
+        run: API=http://localhost:8080 MAILPIT=http://localhost:8025 bash tests/smoke.sh
 
       - name: Show container log if something failed
         if: failure()

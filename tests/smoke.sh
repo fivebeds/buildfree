@@ -384,6 +384,33 @@ call GET "/api/invoices/$INV1" "$A" "" 200
 PAY2="$(field '.payments[0].id')"
 call DELETE "/api/payments/$PAY2" "$B" "" 404
 
+echo "== Recent activity"
+call GET /api/activity "$A" "" 200
+[[ "$(field 'length')" == "30" ]] || { echo "FAIL: activity should return 30 lines by default: $(field length)"; exit 1; }
+[[ "$(field '.[0].text')" == "deleted invoice #2 · Progress 1" && "$(field '.[0].userName')" == "Ana" && "$(field '.[0].jobName')" == "#5225 Kitchen + pantry remodel" ]] || { echo "FAIL: newest activity line wrong: $(field '.[0]')"; exit 1; }
+OLDEST="$(field '.[29].createdAt')"
+FIRSTPAGE="$(field 'map(.id)')"
+call GET "/api/activity?before=$OLDEST&limit=100" "$A" "" 200
+[[ "$(echo "$BODY" | jq -r --argjson first "$FIRSTPAGE" 'length > 0 and all(.[]; .id as $i | $first | index($i) == null)')" == "true" ]] || { echo "FAIL: the older page repeats lines from the first page: $BODY"; exit 1; }
+[[ "$(field 'map(.text) | index("created the job") != null')" == "true" ]] || { echo "FAIL: job creation missing from activity"; exit 1; }
+call GET "/api/activity?limit=100" "$A" "" 200
+for t in "added client Maria Lopez" "changed the status to Active" "added 2 photos to the daily log for Tue, Dec 1" "checked off a to-do · Order cabinets and hardware" \
+         "invited Frank to join as Field" "joined the team" "changed the job number from 1001 to 5225" "created estimate #1 · Kitchen remodel" \
+         "marked estimate #1 approved" "copied estimate #1 to #3" "marked change order #1 approved" "recorded a \$150.00 payment on invoice #1"; do
+  [[ "$(echo "$BODY" | jq -r --arg t "$t" 'map(.text) | index($t) != null')" == "true" ]] || { echo "FAIL: activity is missing: $t"; exit 1; }
+done
+PASS=$((PASS + 1)); echo "ok   activity lists jobs, logs, photos, to-dos, team, estimates and payments"
+call GET "/api/activity?projectId=$JOB&limit=100" "$A" "" 200
+[[ "$(echo "$BODY" | jq -r --arg j "$JOB" 'length > 0 and all(.[]; .projectId == $j)')" == "true" ]] || { echo "FAIL: job activity includes other jobs: $BODY"; exit 1; }
+call GET "/api/activity?userId=$FID&limit=100" "$A" "" 200
+[[ "$(echo "$BODY" | jq -r 'length > 0 and all(.[]; .userName == "Frank R")')" == "true" ]] || { echo "FAIL: activity by person wrong: $BODY"; exit 1; }
+call GET "/api/activity?limit=100" "$F" "" 200
+[[ "$(field 'length > 0 and all(.[]; .officeOnly == false)')" == "true" ]] || { echo "FAIL: field crew can see estimate or invoice activity"; exit 1; }
+call GET /api/activity "$B" "" 200
+[[ "$(field 'length')" == "0" ]] || { echo "FAIL: company B can see company A's activity: $BODY"; exit 1; }
+call GET "/api/activity?before=not-a-date" "$A" "" 400
+call GET /api/activity "" "" 401
+
 echo "== QuickBooks export"
 # A sent invoice with a discount line (QuickBooks can't import negative lines,
 # so it becomes one line with the total) and a draft (drafts aren't exported).
@@ -428,33 +455,6 @@ getfile "/api/quickbooks/customers" "$B" 200
 call PUT "/api/invoices/$QINV/status" "$A" '{"status":2}' 200
 call DELETE "/api/invoices/$QINV" "$A" "" 204
 call DELETE "/api/invoices/$QDRAFT" "$A" "" 204
-
-echo "== Recent activity"
-call GET /api/activity "$A" "" 200
-[[ "$(field 'length')" == "30" ]] || { echo "FAIL: activity should return 30 lines by default: $(field length)"; exit 1; }
-[[ "$(field '.[0].text')" == "deleted invoice #2 · Progress 1" && "$(field '.[0].userName')" == "Ana" && "$(field '.[0].jobName')" == "#5225 Kitchen + pantry remodel" ]] || { echo "FAIL: newest activity line wrong: $(field '.[0]')"; exit 1; }
-OLDEST="$(field '.[29].createdAt')"
-FIRSTPAGE="$(field 'map(.id)')"
-call GET "/api/activity?before=$OLDEST&limit=100" "$A" "" 200
-[[ "$(echo "$BODY" | jq -r --argjson first "$FIRSTPAGE" 'length > 0 and all(.[]; .id as $i | $first | index($i) == null)')" == "true" ]] || { echo "FAIL: the older page repeats lines from the first page: $BODY"; exit 1; }
-[[ "$(field 'map(.text) | index("created the job") != null')" == "true" ]] || { echo "FAIL: job creation missing from activity"; exit 1; }
-call GET "/api/activity?limit=100" "$A" "" 200
-for t in "added client Maria Lopez" "changed the status to Active" "added 2 photos to the daily log for Tue, Dec 1" "checked off a to-do · Order cabinets and hardware" \
-         "invited Frank to join as Field" "joined the team" "changed the job number from 1001 to 5225" "created estimate #1 · Kitchen remodel" \
-         "marked estimate #1 approved" "copied estimate #1 to #3" "marked change order #1 approved" "recorded a \$150.00 payment on invoice #1"; do
-  [[ "$(echo "$BODY" | jq -r --arg t "$t" 'map(.text) | index($t) != null')" == "true" ]] || { echo "FAIL: activity is missing: $t"; exit 1; }
-done
-PASS=$((PASS + 1)); echo "ok   activity lists jobs, logs, photos, to-dos, team, estimates and payments"
-call GET "/api/activity?projectId=$JOB&limit=100" "$A" "" 200
-[[ "$(echo "$BODY" | jq -r --arg j "$JOB" 'length > 0 and all(.[]; .projectId == $j)')" == "true" ]] || { echo "FAIL: job activity includes other jobs: $BODY"; exit 1; }
-call GET "/api/activity?userId=$FID&limit=100" "$A" "" 200
-[[ "$(echo "$BODY" | jq -r 'length > 0 and all(.[]; .userName == "Frank R")')" == "true" ]] || { echo "FAIL: activity by person wrong: $BODY"; exit 1; }
-call GET "/api/activity?limit=100" "$F" "" 200
-[[ "$(field 'length > 0 and all(.[]; .officeOnly == false)')" == "true" ]] || { echo "FAIL: field crew can see estimate or invoice activity"; exit 1; }
-call GET /api/activity "$B" "" 200
-[[ "$(field 'length')" == "0" ]] || { echo "FAIL: company B can see company A's activity: $BODY"; exit 1; }
-call GET "/api/activity?before=not-a-date" "$A" "" 400
-call GET /api/activity "" "" 401
 
 echo "== Schedule"
 call POST "/api/projects/$JOB/schedule" "$A" "{\"title\":\"Framing\",\"startDate\":\"2026-12-07\",\"endDate\":\"2026-12-11\",\"assigneeIds\":[\"$FID\",\"$FID\"],\"notes\":\"Walls and roof\"}" 201

@@ -68,6 +68,14 @@ jobs:
       - name: Run end-to-end checks
         run: bash tests/smoke.sh
 
+      # The sample company people see when trying BuildFree in a Codespace.
+      # The end-to-end checks end by using up the log-in limit, so wait it out.
+      - name: Load the sample company (scripts/demo-data.sh)
+        run: |
+          sleep 61
+          bash scripts/demo-data.sh
+          bash scripts/demo-data.sh | grep -q "already there"
+
       - name: Show API log if something failed
         if: failure()
         run: cat api.log || true

@@ -16,3 +16,6 @@ photo-uploads/
 
 # App icons are kept as .b64 text and made into images by the Dockerfile.
 web/icons/*.png
+
+# Screenshots and report from the crew trial day (tests/e2e)
+tests/e2e/out/

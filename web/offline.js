@@ -146,12 +146,14 @@
     if ((r = path.match(/^\/api\/logs\/([^/]+)\/photos$/)) && init.body instanceof FormData) {
       const files = [], fields = {};
       for (const [name, value] of init.body.entries()) {
-        if (value instanceof Blob) files.push({ name, blob: value, filename: value.name || "photo.jpg" });
+        // Kept as plain bytes: Safari can't store a photo file in the outbox in some cases (like
+        // private browsing), but it can always store its bytes.
+        if (value instanceof Blob) files.push({ name, bytes: await value.arrayBuffer(), type: value.type || "image/jpeg", filename: value.name || "photo.jpg" });
         else fields[name] = value;
       }
       const projectId = await projectOfLog(r[1]);
       const shown = files.map((f) => ({ id: fakeId(), logId: r[1], projectId, caption: fields.caption || null,
-        uploadedBy: me.name, uploadedById: me.id, createdAt: at, contentType: f.blob.type, pending: true }));
+        uploadedBy: me.name, uploadedById: me.id, createdAt: at, contentType: f.type, pending: true }));
       return { ...base, kind: "photos", projectId, files, fields, fakes: shown.map((p) => p.id), shown,
         label: files.length + " " + say(files.length === 1 ? "photo" : "photos", files.length === 1 ? "foto" : "fotos") };
     }
@@ -207,7 +209,8 @@
       const p = url.pathname.match(/^\/api\/photos\/(offline-[a-z0-9]+-[a-z0-9]+)$/);
       if (p) {
         const item = (await outbox()).find((i) => i.kind === "photos" && i.fakes.includes(p[1]));
-        return item ? new Response(item.files[item.fakes.indexOf(p[1])].blob) : new Response(null, { status: 404 });
+        const f = item && item.files[item.fakes.indexOf(p[1])];
+        return f ? new Response(new Blob([f.bytes], { type: f.type }), { headers: { "Content-Type": f.type } }) : new Response(null, { status: 404 });
       }
       const t = withTimeout(12000, init);
       try {
@@ -279,7 +282,7 @@
       let body, headers = { Authorization: "Bearer " + token() };
       if (item.files) {
         body = new FormData();
-        for (const f of item.files) body.append(f.name, f.blob, f.filename);
+        for (const f of item.files) body.append(f.name, new Blob([f.bytes], { type: f.type }), f.filename);
         for (const [k, v] of Object.entries(item.fields || {})) body.append(k, v);
       } else if (item.json) {
         body = await realIds(item.json);

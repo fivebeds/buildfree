@@ -318,7 +318,9 @@ public record StatusRequest(int Status);
 public record LogRequest(string? Notes, int? CrewCount, DateOnly? Date);
 public record TodoRequest(string? Title, DateOnly? DueDate);
 public record PhotoRequest(string? Caption);
-public record InviteRequest(string? Name, string? Email, int Role);
+// SendEmail also emails the join link (when email is on), in Lang: "en" or "es".
+public record InviteRequest(string? Name, string? Email, int Role, bool SendEmail = false, string? Lang = null);
+public record ForgotPasswordRequest(string? Email, string? Lang);
 public record RoleRequest(int Role);
 public record AcceptInviteRequest(string? Code, string? Name, string? Password);
 public record EstimateItemRequest(string? Description, int Category, decimal Quantity, string? Unit, decimal UnitCost);

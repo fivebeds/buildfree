@@ -1,0 +1,73 @@
+# A trial day on one job in real phone and computer browsers: a foreman on an
+# iPhone (Safari's engine), a crew member on an Android phone in Spanish, the
+# office on a computer and the homeowner on her iPhone, against the same
+# container image a host would run. See tests/e2e/crew-day.mjs.
+#
+# Runs on every pull request, and by hand from the Actions tab ("Crew trial
+# day" > "Run workflow"). The results table is on the run's summary page and
+# the screenshots are in its "crew-trial-screenshots" download.
+name: Crew trial day
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  crew-trial:
+    runs-on: ubuntu-latest
+
+    services:
+      db:
+        image: postgres:16
+        env:
+          POSTGRES_USER: buildfree
+          POSTGRES_PASSWORD: buildfree
+          POSTGRES_DB: buildfree
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U buildfree"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+
+      - name: Build and start the container image
+        run: |
+          docker build -t buildfree .
+          docker run -d --name app --network host \
+            -e DATABASE_URL=postgres://buildfree:buildfree@localhost:5432/buildfree \
+            -e Jwt__Key=ci-only-key-not-secret-0123456789abcdefghij \
+            -e Proxy__TrustForwardedHeaders=true \
+            buildfree
+          for i in $(seq 1 60); do
+            if curl -sf -o /dev/null http://localhost:8080/api/health; then echo "Container is up"; exit 0; fi
+            sleep 1
+          done
+          echo "Container did not start:"; docker logs app; exit 1
+
+      - name: Install the phone and computer browsers
+        run: |
+          npm install --no-save --no-package-lock playwright@1
+          npx playwright install --with-deps chromium webkit
+
+      - name: Run the trial day
+        run: BASE=http://localhost:8080 node tests/e2e/crew-day.mjs
+
+      - name: Keep the screenshots
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: crew-trial-screenshots
+          path: tests/e2e/out
+          if-no-files-found: ignore
+
+      - name: Show the container log if something failed
+        if: failure()
+        run: docker logs app || true

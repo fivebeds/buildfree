@@ -727,6 +727,75 @@ F="$F2"
 call POST /api/auth/reset-password "" "{\"code\":\"$RCODE\",\"password\":\"another123\"}" 404
 call POST /api/auth/login "" "{\"email\":\"field$RUN@example.com\",\"password\":\"resetpass789\"}" 200
 
+echo "== Email: forgot password and emailed invites"
+call GET /api/settings "" "" 200
+if [[ -z "${MAILPIT:-}" ]]; then
+  # No email settings: everything works as before, and nothing pretends to send.
+  [[ "$(field .email)" == "false" ]] || { echo "FAIL: email should be off without email settings: $BODY"; exit 1; }
+  call POST /api/auth/forgot-password "" "{\"email\":\"field$RUN@example.com\"}" 501
+  call POST /api/team/invites "$A" "{\"name\":\"Ed\",\"email\":\"ed$RUN@example.com\",\"role\":2,\"sendEmail\":true}" 201
+  [[ "$(field .emailed)" == "false" ]] || { echo "FAIL: an invite can't be emailed with email off: $BODY"; exit 1; }
+  call DELETE "/api/team/invites/$(field .invite.id)" "$A" "" 204
+else
+  # A test inbox (Mailpit, at $MAILPIT) catches everything the API sends.
+  [[ "$(field .email)" == "true" ]] || { echo "FAIL: email should be on with email settings: $BODY"; exit 1; }
+  inbox() { curl -sG "$MAILPIT/api/v1/search" --data-urlencode "query=to:$1"; }
+  # wait_mail ADDRESS COUNT: waits up to 15 seconds for COUNT emails to ADDRESS, then puts the newest in MAIL.
+  wait_mail() {
+    local id
+    for _ in $(seq 1 30); do
+      if [[ "$(inbox "$1" | jq '.messages | length')" -ge "$2" ]]; then
+        id="$(inbox "$1" | jq -r '.messages | sort_by(.Created) | last | .ID')"
+        MAIL="$(curl -s "$MAILPIT/api/v1/message/$id")"
+        return 0
+      fi
+      sleep 0.5
+    done
+    echo "FAIL: expected $2 email(s) to $1"; inbox "$1"; exit 1
+  }
+
+  call POST /api/auth/forgot-password "" '{"email":"not an email"}' 400
+  call POST /api/auth/forgot-password "" "{\"email\":\"nobody$RUN@example.com\"}" 200
+  [[ "$(field .sent)" == "true" ]] || { echo "FAIL: unknown emails get the same answer: $BODY"; exit 1; }
+  call POST /api/auth/forgot-password "" "{\"email\":\"FIELD$RUN@example.com\"}" 200
+  wait_mail "field$RUN@example.com" 1
+  [[ "$(echo "$MAIL" | jq -r .Subject)" == "Reset your BuildFree password" ]] || { echo "FAIL: reset email subject: $MAIL"; exit 1; }
+  RCODE="$(echo "$MAIL" | jq -r .Text | grep -o '/#reset=[A-Za-z0-9_-]*' | head -1 | cut -d= -f2)"
+  [[ -n "$RCODE" && "$(echo "$MAIL" | jq -r .Text)" == *"Hi Frank R,"*"Alpha Builders"* ]] || { echo "FAIL: reset email text: $MAIL"; exit 1; }
+  call GET "/api/password-resets/$RCODE" "" "" 200
+  call POST /api/auth/reset-password "" "{\"code\":\"$RCODE\",\"password\":\"emailedpass42\"}" 200
+  F="$(field .token)"
+  call POST /api/auth/login "" "{\"email\":\"field$RUN@example.com\",\"password\":\"emailedpass42\"}" 200
+  call POST /api/auth/reset-password "" "{\"code\":\"$RCODE\",\"password\":\"again12345\"}" 404
+  # In Spanish.
+  call POST /api/auth/forgot-password "" "{\"email\":\"alpha$RUN@example.com\",\"lang\":\"es\"}" 200
+  wait_mail "alpha$RUN@example.com" 1
+  [[ "$(echo "$MAIL" | jq -r .Subject)" == "Restablece tu contraseña de BuildFree" && "$(echo "$MAIL" | jq -r .Text)" == *"Hola Ana:"* ]] || { echo "FAIL: Spanish reset email: $MAIL"; exit 1; }
+  # At most 3 an hour to one address (Frank has had 1).
+  for _ in 1 2 3; do call POST /api/auth/forgot-password "" "{\"email\":\"field$RUN@example.com\"}" 200; done
+  wait_mail "field$RUN@example.com" 3
+  sleep 3
+  [[ "$(inbox "field$RUN@example.com" | jq '.messages | length')" == "3" ]] || { echo "FAIL: more than 3 reset emails an hour went to one address"; exit 1; }
+  [[ "$(inbox "nobody$RUN@example.com" | jq '.messages | length')" == "0" ]] || { echo "FAIL: an email went to an address with no account"; exit 1; }
+  PASS=$((PASS + 1)); echo "ok   reset emails: link works once, Spanish, 3 an hour, nothing for unknown addresses"
+
+  # Invites: emailed when asked, with the same link the owner sees.
+  call POST /api/team/invites "$A" "{\"name\":\"Ed\",\"email\":\"ed$RUN@example.com\",\"role\":2,\"sendEmail\":true}" 201
+  [[ "$(field .emailed)" == "true" ]] || { echo "FAIL: the invite should say it was emailed: $BODY"; exit 1; }
+  ECODE="$(field .code)"
+  EINV="$(field .invite.id)"
+  wait_mail "ed$RUN@example.com" 1
+  [[ "$(echo "$MAIL" | jq -r .Subject)" == "Ana invited you to Alpha Builders on BuildFree" ]] || { echo "FAIL: invite email subject: $MAIL"; exit 1; }
+  [[ "$(echo "$MAIL" | jq -r .Text)" == *"/#join=$ECODE"* && "$(echo "$MAIL" | jq -r .Text)" == *"as Field."* ]] || { echo "FAIL: invite email should have the join link: $MAIL"; exit 1; }
+  call POST /api/team/invites "$A" "{\"name\":\"Gil\",\"email\":\"gil$RUN@example.com\",\"role\":2}" 201
+  [[ "$(field .emailed)" == "false" ]] || { echo "FAIL: invites aren't emailed unless asked: $BODY"; exit 1; }
+  call DELETE "/api/team/invites/$(field .invite.id)" "$A" "" 204
+  call DELETE "/api/team/invites/$EINV" "$A" "" 204
+  sleep 2
+  [[ "$(inbox "gil$RUN@example.com" | jq '.messages | length')" == "0" ]] || { echo "FAIL: an invite was emailed without being asked"; exit 1; }
+  PASS=$((PASS + 1)); echo "ok   invite emails"
+fi
+
 echo "== Owner manages roles"
 call GET /api/team "$B" "" 200
 [[ "$(field '.members | length')" == "1" ]] || { echo "FAIL: company B can see company A's team"; exit 1; }

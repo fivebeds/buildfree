@@ -242,7 +242,7 @@ Behind a hosting provider's proxy, set `Proxy:TrustForwardedHeaders` to `true` s
 
 ## Email
 
-BuildFree emails password reset links ("Forgot password?") team invites when the owner asks, and a reminder to anyone still clocked in after 12 hours (see "Time clock"). Emails are plain text, in English or Spanish (whichever the person's app is set to; the clock reminder has both). Email is off until `Email__Smtp__Host` is set; without it everything works as before and links are copied and texted.
+BuildFree emails password reset links ("Forgot password?"), team invites when the owner asks, and a reminder to anyone still clocked in after 12 hours (see "Time clock"). Emails are plain text, in English or Spanish (whichever the person's app is set to; the clock reminder has both). Email is off until `Email__Smtp__Host` is set; without it everything works as before and links are copied and texted.
 
 Any email service that takes SMTP works: Azure Communication Services (included with Microsoft's nonprofit grant), SendGrid, Amazon SES, or a Microsoft 365 or Gmail mailbox.
 

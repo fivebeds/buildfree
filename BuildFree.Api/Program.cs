@@ -888,7 +888,7 @@ team.MapGet("/", async (ClaimsPrincipal me, AppDbContext db) =>
 
 // Creates an invite and returns its one-time code. The code is only shown
 // here, so the owner copies the join link right away.
-team.MapPost("/invites", async (InviteRequest r, ClaimsPrincipal me, HttpContext ctx, AppDbContext db, IEmailSender email) =>
+team.MapPost("/invites", async (InviteRequest r, ClaimsPrincipal me, HttpContext ctx, AppDbContext db, IEmailSender mailer) =>
 {
     var accountId = AccountId(me);
     var name = Clean(r.Name);
@@ -919,11 +919,11 @@ team.MapPost("/invites", async (InviteRequest r, ClaimsPrincipal me, HttpContext
 
     // With sendEmail, the join link is also emailed to them (when email is on).
     var emailed = false;
-    if (r.SendEmail && email.Enabled)
+    if (r.SendEmail && mailer.Enabled)
     {
         var company = await db.Accounts.Where(a => a.Id == accountId).Select(a => a.Name).FirstOrDefaultAsync();
-        emailed = email.Queue(Emails.Invite(invite.Email, invite.Name, invite.InvitedBy, company, invite.Role.ToString(),
-            email.AppUrl + "/#join=" + code, r.Lang));
+        emailed = mailer.Queue(Emails.Invite(invite.Email, invite.Name, invite.InvitedBy, company, invite.Role.ToString(),
+            mailer.AppUrl + "/#join=" + code, r.Lang));
     }
     return Results.Created($"/api/team/invites/{invite.Id}", new { invite, code, emailed });
 }).AddEndpointFilter(OwnerOnly);

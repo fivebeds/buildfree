@@ -19,7 +19,7 @@ const longDate = (d) => d ? new Date(d + "T00:00:00").toLocaleDateString(undefin
 /* ---------- Panel on the job page ---------- */
 function invoicesPanel(p) {
   const b = billing || {};
-  return h("div", { class: "panel" },
+  return h("div", { class: "panel", id: "job-invoices" },
     h("div", { class: "todorow" }, h("h2", {}, "Invoices and payments"),
       h("button", { class: "link", type: "button", onclick: () => { estimateOpen = null; invoiceOpen = "new"; render(); } }, "New invoice")),
     h("div", { class: "stack", style: "gap:6px" },

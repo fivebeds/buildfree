@@ -68,12 +68,12 @@ All endpoints except sign up and log in need `Authorization: Bearer <token>`. Ev
 | GET | `/api/settings` | No login needed. `{ email }`: whether BuildFree can send email (the log in screen shows "Forgot password?" when it can) |
 | POST | `/api/auth/signup` | Create a company and its first user, returns a token |
 | POST | `/api/auth/login` | Log in, returns a token |
-| GET, POST | `/api/clients` | List or add clients |
+| GET, POST | `/api/clients` | List or add clients. Field crew get only their jobs' clients, names only |
 | PUT, DELETE | `/api/clients/{id}` | Edit or delete a client (their jobs are kept) |
-| GET, POST | `/api/projects` | List or add jobs. Each job has a `number` (per company, starting at 1001; leave it out for the next one) and `managerIds` (its project managers) |
+| GET, POST | `/api/projects` | List or add jobs. Each job has a `number` (per company, starting at 1001; leave it out for the next one), `managerIds` (its project managers) and `crewIds` (its field crew). Field crew get only the jobs they're on |
 | GET, PUT, DELETE | `/api/projects/{id}` | Get, edit or delete a job. Deleting removes its logs, photos, to-dos and drafts; a job with approved or sent documents can't be deleted |
 | PUT | `/api/projects/{id}/status` | Set status: 0 Planning, 1 Active, 2 On hold, 3 Complete |
-| GET | `/api/activity` | Recent activity, newest first: who did what on which job. Optional `projectId`, `userId`, `limit` (up to 100) and `before` (a `createdAt` from the last line, for older lines). Field crew don't see estimate, invoice or payment lines |
+| GET | `/api/activity` | Recent activity, newest first: who did what on which job. Optional `projectId`, `userId`, `limit` (up to 100) and `before` (a `createdAt` from the last line, for older lines). Field crew see only their jobs, without estimate, invoice or payment lines |
 | GET, POST | `/api/projects/{id}/schedule` | A job's schedule in date order, or add an item (owner and office): title, start and end date, assignees, notes |
 | PUT, DELETE | `/api/schedule/{id}` | Owner and office only. Edit or delete a schedule item |
 | POST | `/api/schedule/{id}/toggle` | Mark a schedule item done or not done (anyone on the team) |
@@ -112,7 +112,7 @@ All endpoints except sign up and log in need `Authorization: Bearer <token>`. Ev
 | POST | `/api/portal/{code}/estimates/{id}/approve` | No login. The customer approves a sent estimate or change order: `name`, `agree: true` and the `updatedAt` they were looking at |
 | POST | `/api/portal/{code}/estimates/{id}/decline` | No login. The customer declines it: `name`, optional `note`, and `updatedAt` |
 | GET | `/api/me` | Who is logged in: name, email, role and company |
-| GET | `/api/team` | Everyone on the team, plus invites that haven't been used yet |
+| GET | `/api/team` | Everyone on the team, plus invites that haven't been used yet. Field crew get only names and roles |
 | POST | `/api/team/invites` | Owner only. Invite someone by name, email and role; returns a one-time join code. With `sendEmail: true` (and email on) the join link is also emailed, in `lang` `en` or `es`; `emailed` says whether it was |
 | DELETE | `/api/team/invites/{id}` | Owner only. Cancel an invite |
 | PUT | `/api/team/{userId}/role` | Owner only. Change someone's role: 0 Owner, 1 Office, 2 Field |
@@ -245,7 +245,13 @@ Each person gets their own login. Whoever signs up is the company's owner. The o
 |---|---|
 | Owner | Everything, including inviting people, changing roles and removing people |
 | Office | Jobs, clients, daily logs, photos, to-dos and everyone's time. Can't manage the team |
-| Field | Sees every job. Clocks in and out, adds daily logs, photos and to-dos, and edits or deletes only the logs and photos they added |
+| Field | Only the jobs they're on (see below). Clocks in and out, adds daily logs, photos and to-dos, and edits or deletes only the logs and photos they added |
+
+### What field crew see
+
+Field crew get a simpler app made for the job site: **My jobs**, **Time** and **Account** tabs. The Today screen shows where they're going this week (each job's schedule with a map link), their time clock and their to-dos. A job's page has its address and dates, its project managers and crew, the time clock, daily logs, schedule, to-dos and photos. They don't see clients' phone numbers or emails, estimates, change orders, invoices, the customer portal, the team's emails or invites, or the team's activity feed.
+
+They only see the jobs they work on: jobs where the office put them on the **Crew** (in Edit job), jobs they manage, and jobs where they're assigned something on the schedule. The API enforces this, not just the screens: any job they're not on, and its logs, photos, to-dos and schedule, answers "not found" for them, they can't clock in on it, and the job, to-do, schedule, client and activity lists leave it out. The client list gives them only the names of their jobs' clients, and the team list gives only names and roles.
 
 The API checks the user on every request, so a role change or removal takes effect immediately, even though the old login token hasn't expired. A company always keeps at least one owner. Daily logs and photos record who added them.
 

@@ -984,7 +984,8 @@
       dlg.replaceChildren(
         h("div", { class: "stage" }, photoImg(ph)),
         h("div", { class: "meta" },
-          h("p", { class: "sub" }, [log && fmtDate(log.date), "Added by " + ph.uploadedBy, list.length > 1 && (i + 1) + " of " + list.length].filter(Boolean).join(" · ")),
+          h("p", { class: "sub" }, [log ? fmtDate(log.date) : new Date(ph.createdAt).toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" }),
+            ph.folder && "Folder: " + ph.folder, log && "Daily log", "Added by " + ph.uploadedBy, list.length > 1 && (i + 1) + " of " + list.length].filter(Boolean).join(" · ")),
           canChange(ph.uploadedById)
             ? h("form", { class: "inline", onsubmit: async (e) => {
                 e.preventDefault(); err.textContent = "";
@@ -1069,9 +1070,6 @@
     // All photos on this job, grouped by the date of their log.
     const byLog = (id) => photos.filter(ph => ph.logId === id).sort((a, b) => a.createdAt.localeCompare(b.createdAt));
     const ordered = logs.flatMap(l => byLog(l.id));
-    const gallery = logs.filter(l => byLog(l.id).length).map(l => [
-      h("p", { class: "gallery-date" }, fmtDate(l.date) + " · " + byLog(l.id).length + " photo" + (byLog(l.id).length === 1 ? "" : "s")),
-      thumbs(byLog(l.id), ordered)]);
 
     const todoErr = h("p", { class: "err", role: "alert" });
     const todoForm = h("form", { class: "inline wrap-sm todoform", onsubmit: async (e) => {
@@ -1122,9 +1120,8 @@
           canManage() ? portalPanel(p) : null,
           h("div", { class: "panel" }, h("h2", {}, "To-dos"), todoForm, todoErr,
             mine.length ? mine.map(t => todoRow(t)) : h("p", { class: "sub" }, "No to-dos yet.")),
-          h("div", { class: "panel" }, h("h2", {}, "Photos (" + photos.length + ")"),
-            photos.length ? gallery.flat() : h("p", { class: "sub" }, "Photos you add to daily logs show up here.")),
-          activityPanel({ title: "Recent activity", projectId: p.id, limit: 8 }))));
+          activityPanel({ title: "Recent activity", projectId: p.id, limit: 8 }))),
+      jobPhotosPanel(p));
   }
 
   function clientsView() {
@@ -1373,6 +1370,7 @@
 <script src="invoices.js"></script>
 <script src="time.js"></script>
 <script src="quickbooks.js"></script>
+<script src="photos.js"></script>
 <script src="portal-admin.js"></script>
 </body>
 </html>

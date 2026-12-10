@@ -104,15 +104,17 @@ public class TodoItem
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 }
 
-// A job-site photo attached to a daily log. The image file is kept in the
-// photo store (see PhotoStore.cs); StorageKey says where, and is never sent
-// to the browser.
+// A job photo. It's added to a daily log (LogId), or straight to the job's
+// photos in a folder like "Walk" or "Demo" (Folder), and a daily log photo can
+// also be filed in a folder. The image file is kept in the photo store (see
+// PhotoStore.cs); StorageKey says where, and is never sent to the browser.
 public class LogPhoto
 {
     public Guid Id { get; set; } = Guid.NewGuid();
     public Guid AccountId { get; set; }
     public Guid ProjectId { get; set; }
-    public Guid LogId { get; set; }
+    public Guid? LogId { get; set; }
+    public string? Folder { get; set; }
     [JsonIgnore] public string StorageKey { get; set; } = "";
     public string FileName { get; set; } = "";
     public string ContentType { get; set; } = "";
@@ -320,6 +322,8 @@ public record StatusRequest(int Status);
 public record LogRequest(string? Notes, int? CrewCount, DateOnly? Date);
 public record TodoRequest(string? Title, DateOnly? DueDate);
 public record PhotoRequest(string? Caption);
+public record MovePhotosRequest(List<Guid>? PhotoIds, string? Folder);
+public record RenameFolderRequest(string? From, string? To);
 // SendEmail also emails the join link (when email is on), in Lang: "en" or "es".
 public record InviteRequest(string? Name, string? Email, int Role, bool SendEmail = false, string? Lang = null);
 public record ForgotPasswordRequest(string? Email, string? Lang);

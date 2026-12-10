@@ -647,6 +647,71 @@ call POST /api/time/clock-out "$A" '{}' 200
 call GET /api/time/now "$A" "" 200
 [[ "$(echo "$BODY" | jq --arg a "$AID" '[.[] | select(.userId == $a)] | length')" == "0" ]] || { echo "FAIL: Ana should be off the clock: $BODY"; exit 1; }
 
+echo "== Job photos and folders"
+# upload_to PATH TOKEN EXPECTED_STATUS FOLDER FILE... : a job photo upload into a folder
+upload_to() {
+  local path="$1" token="$2" expected="$3" folder="$4"; shift 4
+  local args=(-s -o /tmp/smoke_body -w "%{http_code}" -X POST "$API$path" -H "Authorization: Bearer $token" --form-string "folder=$folder")
+  for f in "$@"; do args+=(-F "photos=@$f"); done
+  local status
+  status="$(curl "${args[@]}")"
+  BODY="$(cat /tmp/smoke_body)"
+  [[ "$status" == "$expected" ]] || { echo "FAIL: POST $path (upload to $folder) returned $status, expected $expected"; echo "      body: $BODY"; exit 1; }
+  PASS=$((PASS + 1)); echo "ok   POST $path (upload to $folder) -> $status"
+}
+# A job of its own, numbered below the others so the later job-number check still holds.
+call POST /api/projects "$A" '{"name":"Photo job","number":3002}' 201
+PHJ="$(field .id)"
+upload_to "/api/projects/$PHJ/photos" "$A" 201 "Walk" "$PNG" "$JPG"
+[[ "$(field 'length')" == "2" && "$(field '[.[].folder] | unique | join(",")')" == "Walk" && "$(field '.[0].logId')" == "null" ]] || { echo "FAIL: upload to the Walk folder: $BODY"; exit 1; }
+WALK1="$(field '.[0].id')"
+upload_to "/api/projects/$PHJ/photos" "$A" 201 "walk" "$PNG"
+[[ "$(field '.[0].folder')" == "Walk" ]] || { echo "FAIL: \"walk\" should go into the existing Walk folder: $BODY"; exit 1; }
+upload "/api/projects/$PHJ/photos" "$A" 201 "$PNG"
+LOOSE="$(field '.[0].id')"
+[[ "$(field '.[0].folder')" == "null" ]] || { echo "FAIL: a photo uploaded without a folder should have none: $BODY"; exit 1; }
+upload_to "/api/projects/$PHJ/photos" "$F" 201 "Demo" "$PNG"
+FDEMO="$(field '.[0].id')"
+upload_to "/api/projects/$PHJ/photos" "$A" 400 "Walk" "$FAKE"
+upload_to "/api/projects/$PHJ/photos" "$A" 400 "$(printf 'a%.0s' {1..101})" "$PNG"
+call POST "/api/projects/$PHJ/logs" "$A" '{"notes":"Walk with the owner"}' 201
+PHLOG="$(field .id)"
+upload "/api/logs/$PHLOG/photos" "$A" 201 "$PNG" "$JPG"
+LP1="$(field '.[0].id')"
+LP2="$(field '.[1].id')"
+call GET "/api/projects/$PHJ/photos" "$A" "" 200
+[[ "$(field 'length')" == "7" && "$(field '[.[] | select(.folder == "Walk")] | length')" == "3" ]] || { echo "FAIL: job photo list wrong: $BODY"; exit 1; }
+call POST "/api/projects/$PHJ/photos/move" "$A" "{\"photoIds\":[\"$LP1\",\"$LOOSE\"],\"folder\":\"Walk\"}" 200
+[[ "$(field 'length')" == "2" && "$(field '[.[].folder] | unique | .[0]')" == "Walk" ]] || { echo "FAIL: moving photos into Walk: $BODY"; exit 1; }
+call POST "/api/projects/$PHJ/photos/move" "$F" "{\"photoIds\":[\"$WALK1\"],\"folder\":\"Demo\"}" 403
+call POST "/api/projects/$PHJ/photos/move" "$F" "{\"photoIds\":[\"$FDEMO\"],\"folder\":null}" 200
+[[ "$(field '.[0].folder')" == "null" ]] || { echo "FAIL: taking a photo out of its folder: $BODY"; exit 1; }
+call POST "/api/projects/$PHJ/photos/move" "$A" '{"photoIds":[]}' 400
+call POST "/api/projects/$PHJ/photos/move" "$A" '{"photoIds":["00000000-0000-0000-0000-000000000001"],"folder":"Walk"}' 404
+call POST "/api/projects/$PHJ/photo-folders/rename" "$F" '{"from":"Walk","to":"Walkthrough"}' 403
+call POST "/api/projects/$PHJ/photo-folders/rename" "$A" '{"from":"Walk","to":"Walkthrough"}' 200
+[[ "$(field '.folder')" == "Walkthrough" && "$(field '.photos')" == "5" ]] || { echo "FAIL: renaming the Walk folder: $BODY"; exit 1; }
+call POST "/api/projects/$PHJ/photo-folders/rename" "$A" '{"from":"Nope","to":"X"}' 404
+# Deleting the daily log keeps its photo that's filed in a folder.
+call DELETE "/api/logs/$PHLOG" "$A" "" 204
+getfile "/api/photos/$LP1" "$A" 200
+getfile "/api/photos/$LP2" "$A" 404
+call GET "/api/projects/$PHJ/photos" "$A" "" 200
+[[ "$(field 'length')" == "6" && "$(echo "$BODY" | jq -r --arg id "$LP1" '.[] | select(.id == $id) | (.logId == null and .folder == "Walkthrough")')" == "true" ]] || { echo "FAIL: a filed photo should outlive its daily log: $BODY"; exit 1; }
+call GET "/api/activity?projectId=$PHJ&limit=20" "$A" "" 200
+for t in "added 2 photos to the Walk folder" "moved 2 photos to the Walk folder" "renamed the Walk photo folder to Walkthrough"; do
+  [[ "$(echo "$BODY" | jq --arg t "$t" '[.[].text] | index($t) != null')" == "true" ]] || { echo "FAIL: activity is missing \"$t\": $BODY"; exit 1; }
+done
+call GET "/api/projects/$PHJ/photos" "$B" "" 200
+[[ "$(field 'length')" == "0" ]] || { echo "FAIL: company B can see company A's job photos"; exit 1; }
+upload_to "/api/projects/$PHJ/photos" "$B" 404 "Walk" "$PNG"
+call POST "/api/projects/$PHJ/photos/move" "$B" "{\"photoIds\":[\"$WALK1\"],\"folder\":\"Mine\"}" 404
+getfile "/api/photos/$WALK1" "$B" 404
+PASS=$((PASS + 1)); echo "ok   job photos: folders, moving, renaming, field crew limits, other companies"
+call DELETE "/api/projects/$PHJ" "$A" "" 204
+getfile "/api/photos/$WALK1" "$A" 404
+getfile "/api/photos/$LP1" "$A" 404
+
 echo "== Customer portal"
 # A job of its own, numbered below the others so the later job-number check still holds.
 call POST /api/projects "$A" "{\"name\":\"Bath remodel\",\"address\":\"9 Elm St\",\"clientId\":\"$CLIENT\",\"number\":3001}" 201
@@ -698,6 +763,10 @@ PCOSEEN="$(echo "$BODY" | jq -r '.changeOrders[0].updatedAt')"
 getfile "/api/portal/$PCODE/photos/$PPHOTO" "" 200
 cmp -s /tmp/smoke_file "$PNG" || { echo "FAIL: portal photo bytes changed"; exit 1; }
 getfile "/api/portal/$PCODE/photos/$OTHERPHOTO" "" 404
+upload_to "/api/projects/$PJ/photos" "$A" 201 "Walk" "$PNG"
+getfile "/api/portal/$PCODE/photos/$(field '.[0].id')" "" 404
+call GET "/api/portal/$PCODE" "" "" 200
+[[ "$(field '[.logs[].photos[]] | length')" == "1" ]] || { echo "FAIL: folder photos showed up on the customer page: $BODY"; exit 1; }
 call GET /api/portal/not-a-real-code "" "" 404
 call GET "/api/projects/$PJ/portal" "$A" "" 200
 [[ "$(field .lastViewedAt)" != "null" ]] || { echo "FAIL: the office should see when the customer looked: $BODY"; exit 1; }

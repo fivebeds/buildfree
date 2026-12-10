@@ -298,6 +298,24 @@ await step('Laura', 'Logs in and approves the crew’s time', async () => {
     qbText.includes('Name,Email,Phone') && qbText.includes('María López,maria@example.com,619-555-0100'), qb.suggestedFilename())
 }, O)
 
+await step('Laura', 'Uploads walk-through photos to a folder', async () => {
+  await O.locator('.tabs').first().getByRole('button', { name: 'Jobs' }).click()
+  await O.locator('.jobbtn', { hasText: 'Kitchen remodel' }).first().click()
+  const panel = O.locator('#job-photos')
+  await panel.waitFor()
+  await panel.getByRole('button', { name: 'Upload photos' }).click()
+  const dlg = O.locator('dialog[open]')
+  await dlg.locator('input[type=file]').setInputFiles(PHOTO)
+  await dlg.locator('input[name=folder]').fill('Walk')
+  await dlg.getByRole('button', { name: 'Upload', exact: true }).click()
+  await panel.locator('.ph-tabs .tab[aria-current=page]', { hasText: 'Walk' }).waitFor({ timeout: 20000 })
+  await shot(O, 'laura-photos-walk')
+  const list = await api(A, 'GET', `/api/projects/${job.id}/photos`)
+  const walk = list.filter((p) => p.folder === 'Walk')
+  check('Laura', 'Uploads a walk-through photo into the job’s Walk folder', walk.length === 1 && walk[0].logId === null &&
+    await panel.locator('.ph-card').count() === 1, `${walk.length} in Walk`)
+}, O)
+
 /* ---------- María (homeowner) on her iPhone ---------- */
 const maria = await device(wk, devices['iPhone 15'], 'María')
 const M = maria.page

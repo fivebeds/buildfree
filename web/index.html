@@ -1088,6 +1088,8 @@
       h("div", { class: "head" },
         h("div", {}, p.number != null && h("div", { class: "jobnum" }, "Job #" + p.number), h("h1", {}, p.name)),
         h("div", { class: "headtools" }, status,
+          h("button", { class: "btn", onclick: () => phUploadDialog(p) }, "Upload photos"),
+          h("button", { class: "btn ghost", onclick: () => document.getElementById("job-photos")?.scrollIntoView({ behavior: "smooth" }) }, "Photos (" + photos.length + ")"),
           canManage() && h("button", { class: "btn ghost", onclick: () => projectDialog(p) }, "Edit job"),
           canManage() && h("button", { class: "btn ghost", onclick: () => confirmDelete("Delete “" + p.name + "”? Its daily logs, photos and to-dos are deleted too; time worked on it is kept. This can’t be undone.", "/api/projects/" + p.id, () => { selected = null; }) }, "Delete"))),
       h("p", { class: "sub" }, p.address && mapLink(p.address), p.address && when ? " · " : null, when || (p.address ? null : "No address or dates yet")),

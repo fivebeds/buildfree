@@ -963,6 +963,9 @@ else
   H="$(field .token)"
   call GET /api/me "$H" "" 200
   HID="$(field .id)"
+  # Field crew clock in only on the jobs they're on.
+  call POST /api/time/clock-in "$H" "{\"projectId\":\"$JOB\"}" 400
+  call PUT "/api/projects/$JOB" "$A" "$JOBEDIT,\"number\":5225,\"crewIds\":[\"$HID\"]}" 200
   call POST /api/time/clock-in "$H" "{\"projectId\":\"$JOB\",\"at\":\"$(date -u -d '-13 hours' +%FT%TZ)\"}" 200
   wait_mail "hal$RUN@example.com" 1
   [[ "$(echo "$MAIL" | jq -r .Subject)" == "You're still clocked in · Sigues con la entrada marcada" ]] || { echo "FAIL: reminder subject: $MAIL"; exit 1; }

@@ -78,6 +78,10 @@ public class Project
 
     // The team members who run this job.
     public List<Guid> ManagerIds { get; set; } = new();
+
+    // The field crew who work this job. Field crew only see the jobs they're
+    // on: on this list, managing it, or with something on its schedule (see Crew).
+    public List<Guid> CrewIds { get; set; } = new();
 }
 
 public class DailyLog
@@ -314,10 +318,10 @@ public class PortalLink
 public record SignupRequest(string? CompanyName, string? Name, string? Email, string? Password);
 public record LoginRequest(string? Email, string? Password);
 public record ClientRequest(string? Name, string? Email, string? Phone);
-// Number and ManagerIds left out (null) keep what the job already has; a new
-// job left without a number gets the next one.
+// Number, ManagerIds and CrewIds left out (null) keep what the job already
+// has; a new job left without a number gets the next one.
 public record ProjectRequest(string? Name, string? Address, Guid? ClientId, DateOnly? StartDate, DateOnly? EndDate = null,
-    int? Number = null, List<Guid>? ManagerIds = null);
+    int? Number = null, List<Guid>? ManagerIds = null, List<Guid>? CrewIds = null);
 public record StatusRequest(int Status);
 public record LogRequest(string? Notes, int? CrewCount, DateOnly? Date);
 public record TodoRequest(string? Title, DateOnly? DueDate);

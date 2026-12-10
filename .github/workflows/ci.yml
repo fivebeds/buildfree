@@ -1,4 +1,4 @@
-# Runs on every pull request and every push to main. Three checks:
+# Runs on every pull request and every push to main. Four checks:
 #   api       builds the API, starts it against a real PostgreSQL database and
 #             runs tests/smoke.sh against it
 #   photos-s3 the same, with photos kept in S3-compatible storage (Adobe's
@@ -6,6 +6,8 @@
 #   docker    builds the container image a host would run, starts it the way a
 #             host would (production settings, DATABASE_URL, email turned on
 #             with Mailpit as a test inbox) and runs the same checks against it
+#   codespace sets up the "Try it in your browser" Codespace the way GitHub
+#             does and checks the app and the sample company work
 name: Build and test
 
 on:
@@ -207,3 +209,25 @@ jobs:
       - name: Show container log if something failed
         if: failure()
         run: docker logs app || true
+
+  # The "Try it in your browser" Codespace: builds it the way Codespaces does
+  # (same image, same setup scripts), then checks the app answers on port 5000
+  # and the sample company can log in.
+  codespace:
+    runs-on: ubuntu-latest
+    container: mcr.microsoft.com/dotnet/sdk:10.0
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Set up and start it like a Codespace
+        run: |
+          bash .devcontainer/setup-db.sh
+          bash .devcontainer/start.sh
+          curl -sf http://localhost:5000/ | grep -q "BuildFree"
+          curl -sf -o /dev/null -X POST http://localhost:5000/api/auth/login -H "Content-Type: application/json" \
+            -d '{"email":"demo@buildfree.test","password":"demo12345"}'
+          echo "The Codespace setup works."
+
+      - name: Show the app log if something failed
+        if: failure()
+        run: cat /tmp/buildfree.log || true

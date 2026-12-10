@@ -303,6 +303,11 @@ await step('Laura', 'Uploads walk-through photos to a folder', async () => {
   await O.locator('.jobbtn', { hasText: 'Kitchen remodel' }).first().click()
   const panel = O.locator('#job-photos')
   await panel.waitFor()
+  // The "at a glance" row: the crew has clocked out and Laura just approved their time.
+  const glance = O.locator('.glance')
+  const boxes = await glance.locator('.box').count()
+  const text = (await glance.innerText()).replace(/\s+/g, ' ')
+  check('Laura', 'Sees the job at a glance: nobody on the clock, all time approved', boxes === 6 && /Nobody right now/.test(text) && /All approved/.test(text), text)
   await panel.getByRole('button', { name: 'Upload photos' }).click()
   const dlg = O.locator('dialog[open]')
   await dlg.locator('input[type=file]').setInputFiles(PHOTO)

@@ -16,6 +16,20 @@ Sign up and log in, create clients and projects, and post daily logs with job ph
 
 Online payments, and syncing with QuickBooks directly (today it's a file export and import).
 
+## Try it in your browser
+
+Nothing to install. On this repository's GitHub page, click **Code**, then the **Codespaces** tab, then **Create codespace on main**. GitHub builds a private copy with its own database (the first time takes about 5 minutes), and BuildFree opens in a new browser tab with a sample company, Demo Contracting: two jobs, clients, to-dos, daily logs, a schedule, an estimate, an invoice and a week of time. If the tab doesn't open, go to the **Ports** tab at the bottom and click the globe next to port 5000.
+
+| Log in as | Email | Password |
+|---|---|---|
+| Owner | `demo@buildfree.test` | `demo12345` |
+| Office | `office@buildfree.test` | `demo12345` |
+| Field crew | `crew@buildfree.test` | `demo12345` |
+
+The link only works for you, logged in to GitHub (on a phone too, after logging in to GitHub in its browser), and nothing is online for anyone else. Emails are off. Changes are kept until the codespace is deleted. GitHub gives personal accounts some free Codespaces time each month, and a codespace stops by itself after 30 minutes without use; to stop or delete one, go to github.com/codespaces.
+
+The setup is in `.devcontainer` and the sample company in `scripts/demo-data.sh`, which the checks on every pull request run too.
+
 ## Stack
 
 The backend is C# with ASP.NET Core Web API and Entity Framework Core. The database is PostgreSQL. Photos are saved through a small storage interface (`BuildFree.Api/PhotoStore.cs`): in a folder on disk, or in S3-compatible storage such as Cloudflare R2 once online. The frontend starts as plain JavaScript pages calling the REST API and will move to React later. Docker Compose runs the database locally.

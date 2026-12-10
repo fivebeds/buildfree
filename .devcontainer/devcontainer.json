@@ -1,16 +1,15 @@
 {
   // Try BuildFree in GitHub Codespaces (or VS Code dev containers): the app
-  // and a database start by themselves, with a sample company to click around.
-  // See "Try it in your browser" in the README.
+  // and its PostgreSQL database start by themselves in one container, with a
+  // sample company to click around. See "Try it in your browser" in the README.
   "name": "BuildFree",
-  "dockerComposeFile": "docker-compose.yml",
-  "service": "app",
-  "workspaceFolder": "/workspaces/${localWorkspaceFolderBasename}",
+  "image": "mcr.microsoft.com/dotnet/sdk:10.0",
   "forwardPorts": [5000],
   "portsAttributes": {
     "5000": { "label": "BuildFree", "onAutoForward": "openBrowser" },
     "5432": { "label": "Database", "onAutoForward": "silent" }
   },
+  "postCreateCommand": "bash .devcontainer/setup-db.sh",
   "postStartCommand": "bash .devcontainer/start.sh",
   "customizations": {
     "codespaces": { "openFiles": ["README.md"] }

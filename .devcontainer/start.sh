@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
-# Starts BuildFree in a Codespace: waits for the database, runs the app on
+# Starts BuildFree in a Codespace: starts the database, runs the app on
 # port 5000 in the background, then adds the sample company the first time.
 # The app's log is in /tmp/buildfree.log.
 cd "$(dirname "$0")/.."
-echo "Waiting for the database..."
+echo "Starting the database..."
+pg_ctlcluster "$(ls /etc/postgresql | sort -V | tail -1)" main start 2>/dev/null || true   # already running is fine
 until (echo > /dev/tcp/localhost/5432) 2>/dev/null; do sleep 1; done
 echo "Starting BuildFree (the first time takes a minute or two)..."
 # 0.0.0.0, not just localhost, so the Codespaces link can reach it.

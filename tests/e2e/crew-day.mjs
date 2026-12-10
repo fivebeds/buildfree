@@ -111,6 +111,14 @@ await api(A, 'PUT', `/api/estimates/${estimate.id}/status`, { status: 1 })
 const portal = await api(A, 'POST', `/api/projects/${job.id}/portal`, {})
 check('Ana', 'Company, job, client, to-do, invites, estimate and customer link set up', true, jobName)
 
+// Ana puts someone on the job's crew: field crew only see the jobs they're on.
+async function addToCrew(name) {
+  const team = await api(A, 'GET', '/api/team')
+  const id = team.members.find((m) => m.name === name).id
+  const j = await api(A, 'GET', `/api/projects/${job.id}`)
+  await api(A, 'PUT', `/api/projects/${job.id}`, { name: j.name, address: j.address, clientId: j.clientId, startDate: j.startDate, endDate: j.endDate, crewIds: [...j.crewIds, id] })
+}
+
 /* ---------- José (foreman) on an iPhone ---------- */
 const jose = await device(wk, devices['iPhone 15'], 'José')
 const J = jose.page
@@ -122,6 +130,20 @@ await step('José', 'Joins from his invite link', async () => {
   await J.locator('.top').waitFor({ timeout: 15000 })
   await shot(J, 'jose-joined-iphone')
   check('José', 'Joins from his invite link on an iPhone', true)
+}, J)
+
+await step('José', 'Sees only his own jobs and the crew tabs', async () => {
+  const tabs = (await J.locator('.tabs').first().innerText()).replace(/\s+/g, ' ')
+  const before = await J.locator('.jobbtn').count()
+  const empty = await J.getByText("You're not on any jobs yet.", { exact: true }).count()
+  check('José', 'Gets only My jobs, Time and Account (no Clients or Team), and no jobs before he\'s on a crew',
+    /My jobs/.test(tabs) && /Account/.test(tabs) && !/Clients|Team/.test(tabs) && before === 0 && empty === 1, `tabs: ${tabs}, ${before} jobs`)
+  await addToCrew('José Foreman')
+  await J.reload()
+  await J.locator('.jobbtn', { hasText: 'Kitchen remodel' }).first().waitFor({ timeout: 15000 })
+  const clients = await api((await api(null, 'POST', '/api/auth/login', { email: `jose.${run}@example.com`, password: 'trial-pass-123' })).token, 'GET', '/api/clients')
+  check('José', 'Once Ana puts him on the crew, the job shows up; the customer\'s phone and email don\'t',
+    clients.length === 1 && clients[0].phone === undefined && clients[0].email === undefined, JSON.stringify(clients))
 }, J)
 
 await step('José', 'Phone-app setup (home screen)', async () => {
@@ -217,6 +239,9 @@ await step('Luis', 'Joins in Spanish', async () => {
   await L.getByLabel('Elige una contraseña').fill('trial-pass-123')
   await L.getByRole('button', { name: 'Unirme al equipo' }).click()
   await L.locator('.top').waitFor({ timeout: 15000 })
+  await addToCrew('Luis Crew')
+  await L.reload()
+  await L.locator('.jobbtn', { hasText: 'Kitchen remodel' }).first().waitFor({ timeout: 15000 })
   const tabs = await L.locator('.tabs').first().innerText()
   await shot(L, 'luis-joined-android-es')
   check('Luis', 'Joins on an Android phone and the app is in Spanish', /Trabajos/.test(tabs) && /Horas/.test(tabs), `tabs: ${tabs.replace(/\s+/g, ' ')}`)

@@ -270,44 +270,51 @@
   let sending = false, problems = [], justSent = 0;
   async function send() {
     if (sending || navigator.onLine === false || !token()) return;
-    const items = await outbox();
-    if (!items.length) return;
-    sending = true; show();
+    // Taken before anything is awaited: coming back online can start two sends
+    // at once (the browser's "online" event and a request that just worked),
+    // and both would send the same changes.
+    sending = true;
+    const items = await outbox().catch(() => []);
+    if (!items.length) { sending = false; return; }
+    show();
     let sent = 0;
-    for (const item of items) {
-      const path = await realIds(item.path);
-      if (path.includes("offline-")) { // what it belonged to couldn't be sent
-        await removeItem(item.n);
-        problems.push(item.label + ": " + say("what it belonged to wasn't saved.", "no se guardó aquello a lo que pertenecía."));
-        continue;
+    try {
+      for (const item of items) {
+        const path = await realIds(item.path);
+        if (path.includes("offline-")) { // what it belonged to couldn't be sent
+          await removeItem(item.n);
+          problems.push(item.label + ": " + say("what it belonged to wasn't saved.", "no se guardó aquello a lo que pertenecía."));
+          continue;
+        }
+        let body, headers = { Authorization: "Bearer " + token() };
+        if (item.files) {
+          body = new FormData();
+          for (const f of item.files) body.append(f.name, new Blob([f.bytes], { type: f.type }), f.filename);
+          for (const [k, v] of Object.entries(item.fields || {})) body.append(k, v);
+        } else if (item.json) {
+          body = await realIds(item.json);
+          headers["Content-Type"] = "application/json";
+        }
+        let res;
+        try { res = await realFetch(path, { method: item.method, headers, body }); }
+        catch { setOnline(false); break; }                  // still no connection: try again later
+        setOnline(true);
+        if (res.status === 401 || res.status === 429 || res.status >= 500) break;
+        const out = await res.json().catch(() => null);
+        if (res.ok) {
+          if (item.fake && out && out.id) await setId(item.fake, out.id);
+          if (item.fakes && Array.isArray(out)) for (let i = 0; i < item.fakes.length && i < out.length; i++) await setId(item.fakes[i], out[i].id);
+          await removeItem(item.n);
+          sent++;
+        } else {
+          const msg = (out && out.error) || "(" + res.status + ")";
+          problems.push(item.label + ": " + (MESSAGES[msg] && es() ? MESSAGES[msg] : window.bfT ? window.bfT(msg) : msg));
+          await removeItem(item.n);
+        }
       }
-      let body, headers = { Authorization: "Bearer " + token() };
-      if (item.files) {
-        body = new FormData();
-        for (const f of item.files) body.append(f.name, new Blob([f.bytes], { type: f.type }), f.filename);
-        for (const [k, v] of Object.entries(item.fields || {})) body.append(k, v);
-      } else if (item.json) {
-        body = await realIds(item.json);
-        headers["Content-Type"] = "application/json";
-      }
-      let res;
-      try { res = await realFetch(path, { method: item.method, headers, body }); }
-      catch { setOnline(false); break; }                  // still no connection: try again later
-      setOnline(true);
-      if (res.status === 401 || res.status === 429 || res.status >= 500) break;
-      const out = await res.json().catch(() => null);
-      if (res.ok) {
-        if (item.fake && out && out.id) await setId(item.fake, out.id);
-        if (item.fakes && Array.isArray(out)) for (let i = 0; i < item.fakes.length && i < out.length; i++) await setId(item.fakes[i], out[i].id);
-        await removeItem(item.n);
-        sent++;
-      } else {
-        const msg = (out && out.error) || "(" + res.status + ")";
-        problems.push(item.label + ": " + (MESSAGES[msg] && es() ? MESSAGES[msg] : window.bfT ? window.bfT(msg) : msg));
-        await removeItem(item.n);
-      }
+    } finally {
+      sending = false; // even if something above failed, so sending isn't stuck
     }
-    sending = false;
     justSent += sent;
     show();
     if ((sent || problems.length) && token() && typeof window.refresh === "function") window.refresh().catch(() => {});

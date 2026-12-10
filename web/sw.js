@@ -4,7 +4,7 @@
 // without one, the copy is used. Calls to the API aren't handled here:
 // offline.js does that inside the page.
 const CACHE = "buildfree-app-v1";
-const FILES = ["./", "index.html", "i18n.js", "offline.js", "estimates.js", "invoices.js", "time.js", "quickbooks.js", "portal-admin.js",
+const FILES = ["./", "index.html", "i18n.js", "offline.js", "estimates.js", "invoices.js", "time.js", "quickbooks.js", "photos.js", "portal-admin.js",
   "manifest.json", "icons/icon-192.png", "icons/icon-512.png", "icons/apple-touch-icon.png"];
 
 self.addEventListener("install", (e) => {

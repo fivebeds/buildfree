@@ -222,6 +222,8 @@ app.UseAuthorization();
 // are far below these.
 const int MaxPhotosPerUpload = 10;
 const int MaxPhotosPerLog = 30;
+const int MaxPhotosPerJob = 5000;
+const int MaxFolderLength = 100;
 const long MaxPhotoBytes = 10L * 1024 * 1024;       // 10 MB per photo
 const long MaxUploadBytes = 50L * 1024 * 1024;      // 50 MB per upload
 
@@ -652,14 +654,17 @@ logs.MapPut("/{id:guid}", async (Guid id, LogRequest r, ClaimsPrincipal me, Http
     return Results.Ok(log);
 });
 
-// Deleting a log also deletes its photos.
+// Deleting a log also deletes its photos, except ones filed in a folder.
 logs.MapDelete("/{id:guid}", async (Guid id, ClaimsPrincipal me, HttpContext ctx, AppDbContext db, IPhotoStore store, ILogger<Program> logger) =>
 {
     var accountId = AccountId(me);
     var log = await db.Logs.FirstOrDefaultAsync(l => l.Id == id && l.AccountId == accountId);
     if (log is null) return Results.NotFound();
     if (!CanChange(Me(ctx), log.AuthorId)) return Forbidden("Field crew can only delete their own daily logs.");
+    // Photos also filed in one of the job's folders stay there.
     var photos = await db.Photos.Where(p => p.LogId == id && p.AccountId == accountId).ToListAsync();
+    foreach (var kept in photos.Where(p => p.Folder != null)) kept.LogId = null;
+    photos = photos.Where(p => p.Folder == null).ToList();
     db.Photos.RemoveRange(photos);
     db.Logs.Remove(log);
     await Feed.Add(db, Me(ctx), "log", "deleted the daily log for " + Feed.Day(log.Date), log.ProjectId);
@@ -670,7 +675,7 @@ logs.MapDelete("/{id:guid}", async (Guid id, ClaimsPrincipal me, HttpContext ctx
 
 // ---------- Photos on daily logs ----------
 
-// Every photo on a job, newest first (the web app groups them by log).
+// Every photo on a job, newest first: from daily logs and from its folders.
 projects.MapGet("/{id:guid}/photos", async (Guid id, ClaimsPrincipal me, AppDbContext db) =>
 {
     var accountId = AccountId(me);
@@ -692,18 +697,90 @@ logs.MapPost("/{id:guid}/photos", async (Guid id, HttpRequest req, ClaimsPrincip
     var accountId = AccountId(me);
     var log = await db.Logs.FirstOrDefaultAsync(l => l.Id == id && l.AccountId == accountId);
     if (log is null) return Results.NotFound();
-    if (!req.HasFormContentType) return Bad("Send photos as a form upload in a field named \"photos\".");
+    var already = await db.Photos.CountAsync(p => p.LogId == id && p.AccountId == accountId);
+    return await SavePhotos(req, Me(ctx), db, store, logger, accountId, log.ProjectId, log.Id, null,
+        MaxPhotosPerLog - already, $"A daily log can hold up to {MaxPhotosPerLog} photos.",
+        n => $"added {n} photo{(n == 1 ? "" : "s")} to the daily log for {Feed.Day(log.Date)}", $"/api/logs/{log.Id}/photos");
+}).WithMetadata(new Microsoft.AspNetCore.Mvc.RequestSizeLimitAttribute(MaxUploadBytes + 1024 * 1024));
 
+// ---------- Job photos and folders ----------
+// Photos added straight to a job, in a folder like "Walk", "Demo" or "Final"
+// (or none). Everyone on the team can add them; field crew can move,
+// recaption or delete only the photos they added.
+
+// Upload to the job: the same form as a daily log upload, plus "folder".
+projects.MapPost("/{id:guid}/photos", async (Guid id, HttpRequest req, ClaimsPrincipal me, HttpContext ctx, AppDbContext db, IPhotoStore store, ILogger<Program> logger) =>
+{
+    var accountId = AccountId(me);
+    var job = await db.Projects.FirstOrDefaultAsync(p => p.Id == id && p.AccountId == accountId);
+    if (job is null) return Results.NotFound();
+    if (!req.HasFormContentType) return Bad("Send photos as a form upload in a field named \"photos\".");
+    var form = await req.ReadFormAsync();
+    var folder = Clean(form["folder"]);
+    if (TooLong(folder, MaxFolderLength)) return Bad($"Folder names can be up to {MaxFolderLength} characters.");
+    folder = await FolderName(db, accountId, id, folder);
+    var already = await db.Photos.CountAsync(p => p.ProjectId == id && p.AccountId == accountId);
+    return await SavePhotos(req, Me(ctx), db, store, logger, accountId, id, null, folder,
+        MaxPhotosPerJob - already, $"A job can hold up to {MaxPhotosPerJob} photos.",
+        n => $"added {n} photo{(n == 1 ? "" : "s")}" + (folder is null ? "" : $" to the {folder} folder"), $"/api/projects/{id}/photos");
+}).WithMetadata(new Microsoft.AspNetCore.Mvc.RequestSizeLimitAttribute(MaxUploadBytes + 1024 * 1024));
+
+// Moves photos into a folder, or out of any folder with "folder": null.
+projects.MapPost("/{id:guid}/photos/move", async (Guid id, MovePhotosRequest r, ClaimsPrincipal me, HttpContext ctx, AppDbContext db) =>
+{
+    var accountId = AccountId(me);
+    var job = await db.Projects.FirstOrDefaultAsync(p => p.Id == id && p.AccountId == accountId);
+    if (job is null) return Results.NotFound();
+    var ids = (r.PhotoIds ?? new()).Distinct().ToList();
+    if (ids.Count == 0) return Bad("Choose at least one photo.");
+    if (ids.Count > 500) return Bad("Move up to 500 photos at a time.");
+    var folder = Clean(r.Folder);
+    if (TooLong(folder, MaxFolderLength)) return Bad($"Folder names can be up to {MaxFolderLength} characters.");
+    folder = await FolderName(db, accountId, id, folder);
+    var list = await db.Photos.Where(p => ids.Contains(p.Id) && p.ProjectId == id && p.AccountId == accountId).ToListAsync();
+    if (list.Count != ids.Count) return Results.NotFound();
+    if (list.Any(p => !CanChange(Me(ctx), p.UploadedById))) return Forbidden("Field crew can only move their own photos.");
+    foreach (var p in list) p.Folder = folder;
+    Feed.Add(db, Me(ctx), "photo", $"moved {list.Count} photo{(list.Count == 1 ? "" : "s")} " + (folder is null ? "out of their folder" : $"to the {folder} folder"), job);
+    await db.SaveChangesAsync();
+    return Results.Ok(list);
+});
+
+// Renames a folder (or merges it into another one). Owner and office only.
+projects.MapPost("/{id:guid}/photo-folders/rename", async (Guid id, RenameFolderRequest r, ClaimsPrincipal me, HttpContext ctx, AppDbContext db) =>
+{
+    var accountId = AccountId(me);
+    var job = await db.Projects.FirstOrDefaultAsync(p => p.Id == id && p.AccountId == accountId);
+    if (job is null) return Results.NotFound();
+    var from = Clean(r.From);
+    var to = Clean(r.To);
+    if (from is null || to is null) return Bad("Give the folder and its new name.");
+    if (TooLong(to, MaxFolderLength)) return Bad($"Folder names can be up to {MaxFolderLength} characters.");
+    var list = await db.Photos.Where(p => p.ProjectId == id && p.AccountId == accountId && p.Folder == from).ToListAsync();
+    if (list.Count == 0) return Results.NotFound();
+    var target = string.Equals(from, to, StringComparison.OrdinalIgnoreCase) ? to : await FolderName(db, accountId, id, to);
+    foreach (var p in list) p.Folder = target;
+    Feed.Add(db, Me(ctx), "photo", $"renamed the {from} photo folder to {target}", job);
+    await db.SaveChangesAsync();
+    return Results.Ok(new { folder = target, photos = list.Count });
+}).AddEndpointFilter(OfficeOnly);
+
+// Checks and saves an upload of photos (each file in a form field named
+// "photos", plus an optional "caption" for all of them), for a daily log or
+// for the job's photos. Every file is checked before any is saved, so an
+// upload either fully works or changes nothing.
+static async Task<IResult> SavePhotos(HttpRequest req, User who, AppDbContext db, IPhotoStore store, ILogger logger,
+    Guid accountId, Guid projectId, Guid? logId, string? folder, int room, string full, Func<int, string> feedText, string location)
+{
+    if (!req.HasFormContentType) return Bad("Send photos as a form upload in a field named \"photos\".");
     var form = await req.ReadFormAsync();
     var files = form.Files.GetFiles("photos");
     if (files.Count == 0) return Bad("Choose at least one photo.");
     if (files.Count > MaxPhotosPerUpload) return Bad($"Upload up to {MaxPhotosPerUpload} photos at a time.");
-    var already = await db.Photos.CountAsync(p => p.LogId == id && p.AccountId == accountId);
-    if (already + files.Count > MaxPhotosPerLog) return Bad($"A daily log can hold up to {MaxPhotosPerLog} photos.");
+    if (files.Count > room) return Bad(full);
     var caption = Clean(form["caption"]);
     if (TooLong(caption, 500)) return Bad("Caption is too long.");
 
-    // Check every file before saving any, so an upload either fully works or changes nothing.
     var accepted = new List<(IFormFile File, string Type)>();
     long total = 0;
     foreach (var file in files)
@@ -722,8 +799,6 @@ logs.MapPost("/{id:guid}/photos", async (Guid id, HttpRequest req, ClaimsPrincip
     }
     if (total > MaxUploadBytes) return Bad("That upload is too large. Try fewer photos at a time.");
 
-    var author = Me(ctx).Name;
-    var authorId = Me(ctx).Id;
     var saved = new List<LogPhoto>();
     try
     {
@@ -732,14 +807,15 @@ logs.MapPost("/{id:guid}/photos", async (Guid id, HttpRequest req, ClaimsPrincip
             var photo = new LogPhoto
             {
                 AccountId = accountId,
-                ProjectId = log.ProjectId,
-                LogId = log.Id,
+                ProjectId = projectId,
+                LogId = logId,
+                Folder = folder,
                 FileName = SafeFileName(file.FileName),
                 ContentType = type,
                 SizeBytes = file.Length,
                 Caption = caption,
-                UploadedBy = author,
-                UploadedById = authorId
+                UploadedBy = who.Name,
+                UploadedById = who.Id
             };
             photo.StorageKey = $"{accountId}/{photo.Id}";
             await using (var content = file.OpenReadStream())
@@ -747,7 +823,7 @@ logs.MapPost("/{id:guid}/photos", async (Guid id, HttpRequest req, ClaimsPrincip
             saved.Add(photo);
         }
         db.Photos.AddRange(saved);
-        await Feed.Add(db, Me(ctx), "photo", $"added {saved.Count} photo{(saved.Count == 1 ? "" : "s")} to the daily log for {Feed.Day(log.Date)}", log.ProjectId);
+        await Feed.Add(db, who, "photo", feedText(saved.Count), projectId);
         await db.SaveChangesAsync();
     }
     catch
@@ -756,8 +832,19 @@ logs.MapPost("/{id:guid}/photos", async (Guid id, HttpRequest req, ClaimsPrincip
         await DeletePhotoFiles(saved, store, logger);
         throw;
     }
-    return Results.Created($"/api/logs/{log.Id}/photos", saved);
-}).WithMetadata(new Microsoft.AspNetCore.Mvc.RequestSizeLimitAttribute(MaxUploadBytes + 1024 * 1024));
+    return Results.Created(location, saved);
+}
+
+// A folder name as the job already spells it ("walk" goes into "Walk"), so
+// one folder doesn't turn into two by capital letters.
+static async Task<string?> FolderName(AppDbContext db, Guid accountId, Guid projectId, string? name)
+{
+    if (name is null) return null;
+    var lower = name.ToLowerInvariant();
+    var existing = await db.Photos.Where(p => p.ProjectId == projectId && p.AccountId == accountId && p.Folder != null && p.Folder.ToLower() == lower)
+        .Select(p => p.Folder).FirstOrDefaultAsync();
+    return existing ?? name;
+}
 
 var photoRoutes = app.MapGroup("/api/photos").RequireAuthorization();
 

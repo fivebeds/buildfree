@@ -155,7 +155,7 @@ public static class Portal
                 var logList = await db.Logs.Where(l => l.ProjectId == job.Id && l.AccountId == accountId)
                     .OrderByDescending(l => l.Date).ThenByDescending(l => l.CreatedAt).Take(MaxLogs).ToListAsync();
                 var logIds = logList.Select(l => l.Id).ToList();
-                var photos = await db.Photos.Where(p => logIds.Contains(p.LogId) && p.AccountId == accountId)
+                var photos = await db.Photos.Where(p => p.LogId != null && logIds.Contains(p.LogId.Value) && p.AccountId == accountId)
                     .OrderBy(p => p.CreatedAt).Select(p => new { p.Id, p.LogId, p.Caption }).ToListAsync();
                 logs = logList.Select(l => new
                 {
@@ -188,12 +188,13 @@ public static class Portal
         });
 
         // A photo from one of the job's daily logs, when the job shares them.
+        // Photos only in the job's folders stay with the team.
         portal.MapGet("/{code}/photos/{id:guid}", async (string code, Guid id, AppDbContext db, IPhotoStore store, HttpResponse res) =>
         {
             var found = await Find(db, code);
             if (found is null || !found.Value.Link.ShowLogs) return Results.NotFound();
             var job = found.Value.Job;
-            var photo = await db.Photos.FirstOrDefaultAsync(p => p.Id == id && p.ProjectId == job.Id && p.AccountId == job.AccountId);
+            var photo = await db.Photos.FirstOrDefaultAsync(p => p.Id == id && p.LogId != null && p.ProjectId == job.Id && p.AccountId == job.AccountId);
             if (photo is null) return Results.NotFound();
             var stream = await store.OpenAsync(photo.StorageKey);
             if (stream is null) return Results.NotFound();

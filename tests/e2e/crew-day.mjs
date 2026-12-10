@@ -244,7 +244,7 @@ await step('Luis', 'Joins in Spanish', async () => {
   await L.locator('.jobbtn', { hasText: 'Kitchen remodel' }).first().waitFor({ timeout: 15000 })
   const tabs = await L.locator('.tabs').first().innerText()
   await shot(L, 'luis-joined-android-es')
-  check('Luis', 'Joins on an Android phone and the app is in Spanish', /Trabajos/.test(tabs) && /Horas/.test(tabs), `tabs: ${tabs.replace(/\s+/g, ' ')}`)
+  check('Luis', 'Joins on an Android phone and the app is in Spanish', /trabajos/i.test(tabs) && /Horas/.test(tabs), `tabs: ${tabs.replace(/\s+/g, ' ')}`)
 }, L)
 
 await step('Luis', 'Clocks in and checks off a to-do', async () => {

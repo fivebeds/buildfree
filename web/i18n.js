@@ -176,6 +176,12 @@
     "Switch": "Cambiar", "No time for this person this week.": "Esta persona no tiene horas esta semana.", "No time this week.": "No hay horas esta semana.",
     "You have no time this week.": "No tienes horas esta semana.", "Show time for": "Ver horas de", "Download": "Descargar", "Add time": "Agregar horas",
     "Totals": "Totales", "Your totals": "Tus totales", "Person": "Persona", "Regular": "Normales", "Overtime": "Extra", "Double": "Dobles",
+    // The job's "at a glance" row (summary.js)
+    "Time to approve": "Horas por aprobar", "Waiting on customer": "Esperando al cliente", "Owed": "Por cobrar",
+    "Nobody right now": "Nadie ahora", "None due yet": "Ninguno vence aún", "All caught up": "Todo al día",
+    "Nothing scheduled": "Nada programado", "Now": "Ahora", "All approved": "Todo aprobado",
+    "Nothing waiting": "Nada pendiente", "None past due": "Nada vencido", "Nothing owed": "Nada por cobrar",
+    "Untitled": "Sin título",
     "On the clock": "Trabajando", "All": "Todos", "Approve": "Aprobar", "Unapprove": "Quitar aprobación",
     "Overtime follows California’s rules: over 8 hours a day or 40 a week is overtime, over 12 hours a day is double time. Have payroll check special cases, like a 7th day in a row.": "Las horas extra siguen las reglas de California: más de 8 horas al día o 40 a la semana son extra, y más de 12 horas al día son dobles. Que nómina revise casos especiales, como un 7.º día seguido.",
     "Your shifts": "Tus turnos", "Over 8 h": "Más de 8 h", "Delete this time": "Borrar estas horas", "Hours by job": "Horas por trabajo",
@@ -312,6 +318,14 @@
   const plural = (n, one, many) => n + " " + (n === "1" ? one : many);
 
   const PATTERNS = [
+    // The job's "at a glance" row (summary.js)
+    [/^(\d+) past due$/, (m) => m[1] + " vencido" + (m[1] === "1" ? "" : "s")],
+    [/^(\d+) due today$/, (m) => m[1] + " vence" + (m[1] === "1" ? "" : "n") + " hoy"],
+    [/^(\d+) behind schedule$/, (m) => m[1] + " atrasado" + (m[1] === "1" ? "" : "s")],
+    [/^1 shift in the last 2 weeks$/, () => "1 turno en las últimas 2 semanas"],
+    [/^(\d+) shifts in the last 2 weeks$/, (m) => m[1] + " turnos en las últimas 2 semanas"],
+    [/^1 invoice past due$/, () => "1 factura vencida"],
+    [/^(\d+) invoices past due$/, (m) => m[1] + " facturas vencidas"],
     // Signing in and the team
     [/^Join (.+)$/, (m) => "Únete a " + m[1]],
     [/^You’re invited as (Owner|Office|Field)\. (.+)$/, (m) => "Te invitan como " + word(m[1]) + ". " + word(m[2])],

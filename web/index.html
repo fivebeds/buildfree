@@ -397,7 +397,7 @@
     return data;
   }
 
-  function logout() { token = null; store.set(null); me = null; team = { members: [], invites: [] }; projects = []; clients = []; todos = []; selected = null; photos = []; estimates = []; changeOrders = []; contract = null; estimateOpen = null; invoices = []; billing = null; invoiceOpen = null; jobSchedule = []; portalInfo = null; clockEntry = null; clearPhotoCache(); render(); }
+  function logout() { token = null; store.set(null); me = null; team = { members: [], invites: [] }; projects = []; clients = []; todos = []; selected = null; photos = []; estimates = []; changeOrders = []; contract = null; estimateOpen = null; invoices = []; billing = null; invoiceOpen = null; jobSchedule = []; portalInfo = null; jobNow = []; jobUnapproved = []; clockEntry = null; clearPhotoCache(); render(); }
 
   async function loadData() {
     let clock;
@@ -577,13 +577,15 @@
   let invoices = [], billing = null, invoiceOpen = null; // invoiceOpen: an invoice id, "new", or null
   let jobSchedule = [];
   let portalInfo = null; // the job's customer portal settings (see portal-admin.js)
+  let jobNow = [], jobUnapproved = []; // who's on the clock now, and this job's last 2 weeks of time (office only; see summary.js)
   const todayStr = () => new Date().toLocaleDateString("en-CA");
   const fmtDate = (d) => d ? new Date(d + "T00:00:00").toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" }) : "";
 
   async function refresh() {
     await loadData();
     const office = selected && canManage();
-    [logs, photos, estimates, changeOrders, contract, invoices, billing, jobSchedule, portalInfo] = selected
+    const twoWeeks = new Date(); twoWeeks.setDate(twoWeeks.getDate() - 13);
+    [logs, photos, estimates, changeOrders, contract, invoices, billing, jobSchedule, portalInfo, jobNow, jobUnapproved] = selected
       ? await Promise.all([
           api("/api/projects/" + selected + "/logs").catch(() => []),
           api("/api/projects/" + selected + "/photos").catch(() => []),
@@ -593,8 +595,10 @@
           office ? api("/api/projects/" + selected + "/invoices").catch(() => []) : [],
           office ? api("/api/projects/" + selected + "/billing").catch(() => null) : null,
           api("/api/projects/" + selected + "/schedule").catch(() => []),
-          office ? api("/api/projects/" + selected + "/portal").catch(() => null) : null])
-      : [[], [], [], [], null, [], null, [], null];
+          office ? api("/api/projects/" + selected + "/portal").catch(() => null) : null,
+          office ? api("/api/time/now").catch(() => []) : [],
+          office ? api("/api/time?from=" + twoWeeks.toLocaleDateString("en-CA") + "&to=" + todayStr() + "&projectId=" + selected).then(r => r.entries || []).catch(() => []) : []])
+      : [[], [], [], [], null, [], null, [], null, [], []];
     render();
   }
   async function selectJob(id) { selected = id; estimateOpen = null; invoiceOpen = null; await refresh(); }
@@ -776,7 +780,7 @@
   // A job's schedule on the job page.
   function schedulePanel(p) {
     const t0 = todayStr();
-    return h("div", { class: "panel" },
+    return h("div", { class: "panel", id: "job-schedule" },
       h("div", { class: "panelhead" }, h("h2", {}, "Schedule"),
         canManage() && h("button", { class: "btn ghost sm", type: "button", onclick: () => scheduleDialog(p) }, "Add")),
       jobSchedule.length ? jobSchedule.map(i => {
@@ -1102,7 +1106,8 @@
         h("div", {}, h("span", { class: "label" }, "Project managers"),
           managers.length ? h("div", { class: "chips" }, managers.map(n => h("span", { class: "chip" }, avatar(n), n)))
           : h("span", { class: "sub" }, canManage() ? h("button", { class: "link", type: "button", onclick: () => projectDialog(p) }, "Add a project manager") : "None yet"))),
-      h("div", { class: "clockrow" }, clockCard(p)),
+      jobGlance(p),
+      h("div", { class: "clockrow", id: "job-clock" }, clockCard(p)),
       h("div", { class: "grid2" },
         h("div", { class: "panel" }, h("h2", {}, "Daily logs"), logForm,
           logs.length ? logs.map(l => h("div", { class: "entry" },
@@ -1120,7 +1125,7 @@
           canManage() ? changeOrdersPanel(p) : null,
           canManage() ? invoicesPanel(p) : null,
           canManage() ? portalPanel(p) : null,
-          h("div", { class: "panel" }, h("h2", {}, "To-dos"), todoForm, todoErr,
+          h("div", { class: "panel", id: "job-todos" }, h("h2", {}, "To-dos"), todoForm, todoErr,
             mine.length ? mine.map(t => todoRow(t)) : h("p", { class: "sub" }, "No to-dos yet.")),
           activityPanel({ title: "Recent activity", projectId: p.id, limit: 8 }))),
       jobPhotosPanel(p));
@@ -1373,6 +1378,7 @@
 <script src="time.js"></script>
 <script src="quickbooks.js"></script>
 <script src="photos.js"></script>
+<script src="summary.js"></script>
 <script src="portal-admin.js"></script>
 </body>
 </html>

@@ -47,7 +47,7 @@ function docRows(list, prefix) {
 }
 
 function estimatesPanel(p) {
-  return h("div", { class: "panel" },
+  return h("div", { class: "panel", id: "job-estimates" },
     h("div", { class: "todorow" }, h("h2", {}, "Estimates"),
       h("button", { class: "link", type: "button", onclick: () => { invoiceOpen = null; estimateOpen = "new"; render(); } }, "New estimate")),
     estimates.length

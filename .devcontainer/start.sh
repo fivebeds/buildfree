@@ -6,7 +6,8 @@ cd "$(dirname "$0")/.."
 echo "Waiting for the database..."
 until (echo > /dev/tcp/localhost/5432) 2>/dev/null; do sleep 1; done
 echo "Starting BuildFree (the first time takes a minute or two)..."
-(cd BuildFree.Api && setsid nohup dotnet run > /tmp/buildfree.log 2>&1 &)
+# 0.0.0.0, not just localhost, so the Codespaces link can reach it.
+(cd BuildFree.Api && setsid nohup dotnet run --urls http://0.0.0.0:5000 > /tmp/buildfree.log 2>&1 &)
 for _ in $(seq 1 150); do
   curl -sf -o /dev/null http://localhost:5000/api/health && break
   sleep 2

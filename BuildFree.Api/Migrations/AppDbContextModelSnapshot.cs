@@ -408,7 +408,10 @@ namespace BuildFree.Api.Migrations
                         .IsRequired()
                         .HasColumnType("text");
 
-                    b.Property<Guid>("LogId")
+                    b.Property<string>("Folder")
+                        .HasColumnType("text");
+
+                    b.Property<Guid?>("LogId")
                         .HasColumnType("uuid");
 
                     b.Property<Guid>("ProjectId")

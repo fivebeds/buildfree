@@ -10,7 +10,7 @@ I'm building it in public while I learn to code. Weekly notes live in the `devlo
 
 ## Milestone 1
 
-Sign up and log in, create clients and projects, and post daily logs with job photos. Good enough to run on one real job. All of this works now: sign up, log in, clients, jobs, daily logs with photos, to-dos, team members with roles, estimates, change orders, invoices with payments, a schedule, a time clock with timesheets, and a customer portal where homeowners follow the job and approve estimates and change orders online. The app works in English or Spanish, installs on a phone's home screen, and keeps working on job sites with bad signal.
+Sign up and log in, create clients and projects, and post daily logs with job photos. Good enough to run on one real job. All of this works now: sign up, log in, clients, jobs, daily logs with photos, job photos in folders, to-dos, team members with roles, estimates, change orders, invoices with payments, a schedule, a time clock with timesheets, and a customer portal where homeowners follow the job and approve estimates and change orders online. The app works in English or Spanish, installs on a phone's home screen, and keeps working on job sites with bad signal.
 
 ## Later
 
@@ -93,9 +93,11 @@ All endpoints except sign up and log in need `Authorization: Bearer <token>`. Ev
 | GET | `/api/quickbooks/payments` | Owner and office only. Payments between `from` and `to`, as a CSV list for recording them in QuickBooks |
 | GET, PUT | `/api/work-calendar` | The weekdays the company works (0 Sunday to 6 Saturday) and its days off. Changing it is owner and office only; it replaces the whole list |
 | GET, POST | `/api/projects/{id}/logs` | List or add daily logs for a job |
-| PUT, DELETE | `/api/logs/{id}` | Edit or delete a daily log (deleting removes its photos) |
+| PUT, DELETE | `/api/logs/{id}` | Edit or delete a daily log (deleting removes its photos, except ones also filed in a folder) |
 | GET, POST | `/api/logs/{id}/photos` | List a log's photos, or upload photos (form upload, files in a field named `photos`, optional `caption`) |
-| GET | `/api/projects/{id}/photos` | Every photo on a job, newest first |
+| GET, POST | `/api/projects/{id}/photos` | Every photo on a job (from daily logs and folders), newest first; or upload photos straight to the job, like a daily log upload plus an optional `folder` |
+| POST | `/api/projects/{id}/photos/move` | Move `photoIds` into `folder`, or out of their folder with `"folder": null`. Field crew only their own photos |
+| POST | `/api/projects/{id}/photo-folders/rename` | Owner and office only. Rename folder `from` to `to` (or merge it into another folder) |
 | GET | `/api/photos/{id}` | The image itself (needs the token like every other call) |
 | PUT, DELETE | `/api/photos/{id}` | Change a photo's caption, or delete it |
 | POST | `/api/projects/{id}/todos` | Add a to-do to a job |
@@ -137,7 +139,9 @@ All endpoints except sign up and log in need `Authorization: Bearer <token>`. Ev
 
 ## Photos
 
-Photos attach to daily logs. The API accepts JPEG, PNG, GIF and WebP, checked by the file's contents rather than its name. Limits: 10 MB per photo, 10 photos per upload, 30 per log. The web app shrinks phone photos to at most 2,000 pixels on the long side before uploading (usually a few hundred KB), turns them upright, and uploads them in groups of 10.
+Every job has a Photos section with all its photos, from daily logs and straight uploads, newest first and grouped by day. Photos can go in folders like "Walk" (before an estimate), "Demo" or "Final": upload into a folder, make a new one, select photos to move them or download them, and (owner and office) rename a folder. A daily log photo can also be filed in a folder, and stays there if its log is deleted. Folder names are kept as the job first spelled them, so "walk" goes into "Walk". Folder photos stay with the team: the customer portal only shows daily log photos.
+
+The API accepts JPEG, PNG, GIF and WebP, checked by the file's contents rather than its name. Limits: 10 MB per photo, 10 photos per upload, 30 per daily log, 5,000 per job, and folder names up to 100 characters. The web app shrinks phone photos to at most 2,000 pixels on the long side before uploading (usually a few hundred KB), turns them upright, and uploads them in groups of 10.
 
 Uploaded files go in `BuildFree.Api/photo-uploads/` by default (ignored by git). Set `Photos:Path` in configuration, or the `Photos__Path` environment variable, to use another folder. Online, keep them in S3-compatible storage instead; see "Going online". If your local database was created before photos existed, reset it once with `docker compose down -v` then `docker compose up -d` so the photos table gets created.
 
@@ -202,7 +206,7 @@ BuildFree is a web app that installs like a phone app: on an iPhone, open it in 
 On a job site with bad signal or none:
 
 - The app still opens (`web/sw.js` keeps a copy of the app's own files) and shows what the person saw the last time they had signal. Those copies are kept separately for each login and cleared when someone logs in on the device.
-- Daily logs with photos, to-dos, checking off to-dos, and clocking in, out or switching jobs are saved in an outbox on the device (`web/offline.js`). They show right away, marked "waiting to send", and are sent in the same order as soon as signal comes back. Something made offline (a log, then photos on it) gets its real id when it's sent.
+- Daily logs with photos, photos uploaded to a job's folders, to-dos, checking off to-dos, and clocking in, out or switching jobs are saved in an outbox on the device (`web/offline.js`). They show right away, marked "waiting to send", and are sent in the same order as soon as signal comes back. Something made offline (a log, then photos on it) gets its real id when it's sent.
 - A bar at the bottom says when the app is offline and how many changes are waiting, then "All saved changes were sent." If the API turns something down when it's finally sent, the bar says what and why.
 - Estimates, invoices, the schedule and the team still need a connection.
 

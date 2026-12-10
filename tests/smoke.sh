@@ -760,7 +760,7 @@ getfile "/api/photos/$LP1" "$A" 404
 
 echo "== Customer portal"
 # A job of its own, numbered below the others so the later job-number check still holds.
-call POST /api/projects "$A" "{\"name\":\"Bath remodel\",\"address\":\"9 Elm St\",\"clientId\":\"$CLIENT\",\"number\":3001}" 201
+call POST /api/projects "$A" "{\"name\":\"Bath remodel\",\"address\":\"9 Elm St\",\"clientId\":\"$CLIENT\",\"number\":3001,\"crewIds\":[\"$FID\"]}" 201
 PJ="$(field .id)"
 call POST "/api/projects/$PJ/logs" "$A" '{"notes":"Tile delivered","crewCount":2,"date":"2026-12-02"}' 201
 PLOG="$(field .id)"

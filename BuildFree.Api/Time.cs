@@ -290,7 +290,8 @@ public static class TimeClock
     {
         if (projectId is not Guid pid) return (null, Bad("Pick the job you're working on."));
         var job = await db.Projects.FirstOrDefaultAsync(p => p.Id == pid && p.AccountId == me.AccountId);
-        return job is null ? (null, Bad("That job wasn't found.")) : (job, null);
+        // Field crew clock in only on the jobs they work on.
+        return job is null || !await Crew.CanSeeJob(db, me, job.Id) ? (null, Bad("That job wasn't found.")) : (job, null);
     }
 
     // Two taps on "Clock in" at once: the database lets only one through.

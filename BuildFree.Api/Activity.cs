@@ -62,7 +62,12 @@ public static class Feed
             var me = (User)ctx.Items["me"]!;
             var accountId = me.AccountId;
             var q = db.Activities.Where(a => a.AccountId == accountId);
-            if (me.Role == UserRole.Field) q = q.Where(a => !a.OfficeOnly);
+            // Field crew: no money or customer lines, and only their own jobs.
+            if (me.Role == UserRole.Field)
+            {
+                var jobIds = Crew.JobIds(db, me);
+                q = q.Where(a => !a.OfficeOnly && a.ProjectId != null && jobIds.Contains(a.ProjectId.Value));
+            }
             if (projectId is Guid pid) q = q.Where(a => a.ProjectId == pid);
             if (userId is Guid uid) q = q.Where(a => a.UserId == uid);
             if (!string.IsNullOrEmpty(before))

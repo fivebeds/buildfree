@@ -216,6 +216,9 @@ app.Use(async (ctx, next) =>
     await next();
 });
 
+// Field crew only reach the jobs they work on (see Crew).
+app.Use(Crew.Guard);
+
 app.UseAuthorization();
 
 // Photo limits. The web app shrinks photos before uploading, so real uploads
@@ -357,6 +360,7 @@ static IResult? CheckProject(ProjectRequest r)
         return Bad("End date can't be before the start date.");
     if (r.Number is < 1 or > JobNumbers.Max) return Bad("Job number must be between 1 and 9,999,999.");
     if (r.ManagerIds is { Count: > 20 }) return Bad("A job can have up to 20 project managers.");
+    if (r.CrewIds is { Count: > 100 }) return Bad("A job can have up to 100 crew members.");
     return null;
 }
 
@@ -371,6 +375,12 @@ static async Task<IResult?> CheckJobLinks(AppDbContext db, Guid accountId, Proje
         var wanted = ids.Distinct().ToList();
         if (await db.Users.CountAsync(u => u.AccountId == accountId && wanted.Contains(u.Id)) != wanted.Count)
             return Bad("A project manager wasn't found on your team.");
+    }
+    if (r.CrewIds is { Count: > 0 } crew)
+    {
+        var wanted = crew.Distinct().ToList();
+        if (await db.Users.CountAsync(u => u.AccountId == accountId && wanted.Contains(u.Id)) != wanted.Count)
+            return Bad("A crew member wasn't found on your team.");
     }
     if (r.Number is int n)
     {
@@ -444,11 +454,21 @@ app.MapPost("/api/auth/login", async (LoginRequest r, AppDbContext db) =>
 
 var clients = app.MapGroup("/api/clients").RequireAuthorization();
 
-clients.MapGet("/", async (ClaimsPrincipal me, AppDbContext db) =>
+clients.MapGet("/", async (ClaimsPrincipal me, HttpContext ctx, AppDbContext db) =>
 {
     var accountId = AccountId(me);
-    return await db.Clients.Where(c => c.AccountId == accountId)
-        .OrderBy(c => c.Name).ToListAsync();
+    var user = Me(ctx);
+    if (Crew.IsCrew(user))
+    {
+        // Field crew: only the clients on their jobs, and only their names.
+        var jobIds = Crew.JobIds(db, user);
+        var mine = db.Projects.Where(p => jobIds.Contains(p.Id) && p.ClientId != null).Select(p => p.ClientId!.Value);
+        var names = await db.Clients.Where(c => c.AccountId == accountId && mine.Contains(c.Id))
+            .OrderBy(c => c.Name).ToListAsync();
+        return Results.Ok(names.Select(c => new { c.Id, c.Name }));
+    }
+    return Results.Ok(await db.Clients.Where(c => c.AccountId == accountId)
+        .OrderBy(c => c.Name).ToListAsync());
 });
 
 clients.MapPost("/", async (ClientRequest r, ClaimsPrincipal me, HttpContext ctx, AppDbContext db) =>
@@ -499,11 +519,13 @@ clients.MapDelete("/{id:guid}", async (Guid id, ClaimsPrincipal me, HttpContext 
 
 var projects = app.MapGroup("/api/projects").RequireAuthorization();
 
-projects.MapGet("/", async (ClaimsPrincipal me, AppDbContext db) =>
+projects.MapGet("/", async (ClaimsPrincipal me, HttpContext ctx, AppDbContext db) =>
 {
     var accountId = AccountId(me);
-    return await db.Projects.Where(p => p.AccountId == accountId)
-        .OrderByDescending(p => p.CreatedAt).ToListAsync();
+    var q = db.Projects.Where(p => p.AccountId == accountId);
+    var user = Me(ctx);
+    if (Crew.IsCrew(user)) { var jobIds = Crew.JobIds(db, user); q = q.Where(p => jobIds.Contains(p.Id)); }   // field crew: only their jobs
+    return await q.OrderByDescending(p => p.CreatedAt).ToListAsync();
 });
 
 projects.MapGet("/{id:guid}", async (Guid id, ClaimsPrincipal me, AppDbContext db) =>
@@ -528,7 +550,8 @@ projects.MapPost("/", async (ProjectRequest r, ClaimsPrincipal me, HttpContext c
         StartDate = r.StartDate,
         EndDate = r.EndDate,
         Number = r.Number,
-        ManagerIds = r.ManagerIds?.Distinct().ToList() ?? new()
+        ManagerIds = r.ManagerIds?.Distinct().ToList() ?? new(),
+        CrewIds = r.CrewIds?.Distinct().ToList() ?? new()
     };
     db.Projects.Add(project);
     var line = Feed.Add(db, Me(ctx), "job", "created the job", project);
@@ -557,6 +580,7 @@ projects.MapPut("/{id:guid}", async (Guid id, ProjectRequest r, ClaimsPrincipal 
     project.EndDate = r.EndDate;
     if (r.Number is int n) project.Number = n;
     if (r.ManagerIds is not null) project.ManagerIds = r.ManagerIds.Distinct().ToList();
+    if (r.CrewIds is not null) project.CrewIds = r.CrewIds.Distinct().ToList();
     Feed.Add(db, Me(ctx), "job", project.Number != oldNumber ? $"changed the job number from {oldNumber} to {project.Number}" : "updated the job details", project);
     await db.SaveChangesAsync();
     return Results.Ok(project);
@@ -911,11 +935,13 @@ projects.MapPost("/{id:guid}/todos", async (Guid id, TodoRequest r, ClaimsPrinci
 
 var todos = app.MapGroup("/api/todos").RequireAuthorization();
 
-todos.MapGet("/", async (ClaimsPrincipal me, AppDbContext db) =>
+todos.MapGet("/", async (ClaimsPrincipal me, HttpContext ctx, AppDbContext db) =>
 {
     var accountId = AccountId(me);
-    return await db.Todos.Where(t => t.AccountId == accountId)
-        .OrderBy(t => t.Done).ThenBy(t => t.DueDate).ToListAsync();
+    var q = db.Todos.Where(t => t.AccountId == accountId);
+    var user = Me(ctx);
+    if (Crew.IsCrew(user)) { var jobIds = Crew.JobIds(db, user); q = q.Where(t => jobIds.Contains(t.ProjectId)); }   // field crew: only their jobs
+    return await q.OrderBy(t => t.Done).ThenBy(t => t.DueDate).ToListAsync();
 });
 
 todos.MapPut("/{id:guid}", async (Guid id, TodoRequest r, ClaimsPrincipal me, HttpContext ctx, AppDbContext db) =>
@@ -965,10 +991,14 @@ app.MapGet("/api/me", async (HttpContext ctx, AppDbContext db) =>
 var team = app.MapGroup("/api/team").RequireAuthorization();
 
 // Everyone on the team can see who else is on it. Pending invites are listed too.
-team.MapGet("/", async (ClaimsPrincipal me, AppDbContext db) =>
+team.MapGet("/", async (ClaimsPrincipal me, HttpContext ctx, AppDbContext db) =>
 {
     var accountId = AccountId(me);
     var members = await db.Users.Where(u => u.AccountId == accountId).OrderBy(u => u.CreatedAt).ToListAsync();
+    // Field crew see who's on the team (names on the schedule and logs), not
+    // emails or invites.
+    if (Crew.IsCrew(Me(ctx)))
+        return Results.Ok(new { members = members.Select(u => new { u.Id, u.Name, u.Role }), invites = Array.Empty<object>() });
     var invites = await db.Invites.Where(i => i.AccountId == accountId && i.ExpiresAt > DateTime.UtcNow)
         .OrderBy(i => i.CreatedAt).ToListAsync();
     return Results.Ok(new { members = members.Select(MemberView), invites });
@@ -1065,9 +1095,13 @@ team.MapDelete("/{id:guid}", async (Guid id, ClaimsPrincipal me, HttpContext ctx
     var user = await db.Users.FirstOrDefaultAsync(u => u.Id == id && u.AccountId == accountId);
     if (user is null) return Results.NotFound();
     db.Users.Remove(user);
-    // They no longer manage any jobs or have schedule items assigned.
-    var managed = await db.Projects.Where(p => p.AccountId == accountId && p.ManagerIds.Contains(id)).ToListAsync();
-    foreach (var job in managed) job.ManagerIds = job.ManagerIds.Where(m => m != id).ToList();
+    // They no longer manage or work any jobs, or have schedule items assigned.
+    var managed = await db.Projects.Where(p => p.AccountId == accountId && (p.ManagerIds.Contains(id) || p.CrewIds.Contains(id))).ToListAsync();
+    foreach (var job in managed)
+    {
+        job.ManagerIds = job.ManagerIds.Where(m => m != id).ToList();
+        job.CrewIds = job.CrewIds.Where(m => m != id).ToList();
+    }
     var assigned = await db.ScheduleItems.Where(i => i.AccountId == accountId && i.AssigneeIds.Contains(id)).ToListAsync();
     foreach (var item in assigned) item.AssigneeIds = item.AssigneeIds.Where(a => a != id).ToList();
     var onTheClock = await db.TimeEntries.FirstOrDefaultAsync(e => e.AccountId == accountId && e.UserId == id && e.ClockOut == null);

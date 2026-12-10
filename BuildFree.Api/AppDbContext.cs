@@ -33,6 +33,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
         b.Entity<Project>().HasIndex(p => p.AccountId);
         b.Entity<Project>().HasIndex(p => new { p.AccountId, p.Number }).IsUnique();
         b.Entity<Project>().Property(p => p.ManagerIds).HasDefaultValueSql("'{}'");
+        b.Entity<Project>().Property(p => p.CrewIds).HasDefaultValueSql("'{}'");
         b.Entity<Activity>().HasIndex(a => new { a.AccountId, a.CreatedAt });
         b.Entity<Activity>().HasIndex(a => new { a.AccountId, a.ProjectId, a.CreatedAt });
         b.Entity<Account>().Property(a => a.WorkDays).HasDefaultValue(WorkWeek.MondayToFriday);

@@ -608,9 +608,23 @@
     return h("div", {},
       h("div", { class: "top" }, h("div", { class: "bar wide" },
         h("div", { class: "logo", "aria-label": "BuildFree" }, h("i"), h("span", { class: "name" }, "BuildFree")),
-        h("div", { class: "tabs" }, tab("jobs", "Jobs"), tab("time", "Time"), tab("clients", "Clients"), tab("team", "Team")),
+        // Field crew get only what they need on site: their jobs, their time, their account.
+        canManage()
+          ? h("div", { class: "tabs" }, tab("jobs", "Jobs"), tab("time", "Time"), tab("clients", "Clients"), tab("team", "Team"))
+          : h("div", { class: "tabs" }, tab("jobs", "My jobs"), tab("time", "Time"), tab("account", "Account")),
         h("button", { class: "tab", onclick: logout }, "Log out"))),
-      view === "jobs" ? jobsView() : h("main", {}, view === "team" ? teamView() : view === "time" ? timeView() : clientsView()));
+      view === "jobs" || (!canManage() && (view === "clients" || view === "team")) ? jobsView()
+        : h("main", {}, view === "account" ? accountView() : view === "team" ? teamView() : view === "time" ? timeView() : clientsView()));
+  }
+
+  // A crew member's own account: who they're logged in as, and their password.
+  function accountView() {
+    return h("div", {},
+      h("div", { class: "head" }, h("h1", {}, "Account")),
+      h("div", { class: "panel", style: "max-width:520px" },
+        h("div", { class: "chips" }, h("span", { class: "chip" }, avatar(me.name), me.name)),
+        h("p", { class: "sub" }, me.email, " · ", me.company),
+        h("button", { class: "btn ghost", type: "button", onclick: () => passwordDialog() }, "Change password")));
   }
 
   // The job list's filters: open (not complete), the open jobs I manage, all,
@@ -656,13 +670,13 @@
         return h("button", { class: "jobbtn", "aria-current": selected === p.id ? "true" : "false", onclick: () => selectJob(p.id) },
           h("b", {}, p.number != null && h("span", { class: "num" }, "#" + p.number), p.name),
           h("span", { class: "badge", style: "--c:" + s.color }, p.address ? s.label + " · " + p.address : s.label));
-      }) : [h("p", { class: "sub", style: "padding:0 12px" }, projects.length ? "No jobs match." : "No jobs yet.")]));
+      }) : [h("p", { class: "sub", style: "padding:0 12px" }, projects.length ? "No jobs match." : canManage() ? "No jobs yet." : "You're not on any jobs yet.")]));
     };
     fill();
     const side = h("aside", { class: "side" },
       canManage() && h("button", { class: "btn full", onclick: () => projectDialog() }, "New job"),
       h("input", { type: "search", placeholder: "Search by name, number, address or client", "aria-label": "Search jobs", value: jobQuery, oninput: (e) => { jobQuery = e.target.value; fill(); } }),
-      h("div", { class: "listtools" },
+      canManage() && h("div", { class: "listtools" },
         h("select", { "aria-label": "Show", onchange: (e) => { jobFilter = e.target.value; prefs.set("bf_job_filter", jobFilter); fill(); } },
           JOB_FILTERS.map(f => h("option", { value: f.id, selected: f.id === jobFilter ? "" : false }, f.label))),
         h("select", { "aria-label": "Sort by", onchange: (e) => { jobSort = e.target.value; prefs.set("bf_job_sort", jobSort); fill(); } },
@@ -693,15 +707,19 @@
     const group = (title, items, cls) => h("div", { class: "group" },
       h("h2", { class: cls || "" }, title + " (" + items.length + ")"),
       items.length ? h("div", { class: "panel" }, items.map(t => todoRow(t, jobName(t.projectId)))) : h("p", { class: "sub" }, "Nothing here."));
+    const todoGroups = h("div", {},
+      group("Past due", open.filter(t => t.dueDate && t.dueDate < t0), "late"),
+      group("Due today", open.filter(t => t.dueDate === t0)),
+      group("Upcoming and no date", open.filter(t => !t.dueDate || t.dueDate > t0)));
     return h("div", {},
       h("div", { class: "head" }, h("h1", {}, "Today")),
-      h("p", { class: "sub" }, projects.length ? "Pick a job on the left, or work through your to-dos below." : canManage() ? "Create your first job to get started." : "No jobs yet. The office adds jobs, and they show up here."),
+      h("p", { class: "sub" }, !canManage() ? (projects.length ? "Where you're going this week, your time clock and your to-dos." : "You're not on any jobs yet. When the office adds you to a job, it shows up here.")
+        : projects.length ? "Pick a job on the left, or work through your to-dos below." : "Create your first job to get started."),
       h("div", { class: "clockrow" }, clockCard()),
+      // Field crew: the week's schedule (with directions) first, then to-dos. No team activity.
+      !canManage() ? h("div", { class: "grid2 home" }, agendaPanel(), todoGroups) :
       h("div", { class: "grid2 home" },
-        h("div", {},
-          group("Past due", open.filter(t => t.dueDate && t.dueDate < t0), "late"),
-          group("Due today", open.filter(t => t.dueDate === t0)),
-          group("Upcoming and no date", open.filter(t => !t.dueDate || t.dueDate > t0))),
+        todoGroups,
         h("div", { class: "stack", style: "gap:20px" },
           agendaPanel(),
           activityPanel({ title: "Recent activity from your team", limit: 15 }))));
@@ -1087,6 +1105,7 @@
       h("button", { class: "btn", type: "submit" }, "Add"));
 
     const managers = (p.managerIds || []).map(memberName).filter(Boolean);
+    const crewNames = (p.crewIds || []).map(memberName).filter(Boolean);
     const when = [p.startDate && "Start " + fmtDate(p.startDate), p.endDate && "End " + fmtDate(p.endDate)].filter(Boolean).join(" · ");
     return h("div", {},
       h("div", { class: "head" },
@@ -1098,15 +1117,18 @@
           canManage() && h("button", { class: "btn ghost", onclick: () => confirmDelete("Delete “" + p.name + "”? Its daily logs, photos and to-dos are deleted too; time worked on it is kept. This can’t be undone.", "/api/projects/" + p.id, () => { selected = null; }) }, "Delete"))),
       h("p", { class: "sub" }, p.address && mapLink(p.address), p.address && when ? " · " : null, when || (p.address ? null : "No address or dates yet")),
       h("div", { class: "people" },
-        h("div", {}, h("span", { class: "label" }, "Client"),
+        canManage() && h("div", {}, h("span", { class: "label" }, "Client"),
           client ? h("div", { class: "chips" }, h("span", { class: "chip" }, avatar(client.name), client.name),
             client.phone && h("a", { href: "tel:" + client.phone, class: "mono" }, client.phone),
             client.email && h("a", { href: "mailto:" + client.email, class: "mono" }, client.email))
           : h("span", { class: "sub" }, "No client yet")),
         h("div", {}, h("span", { class: "label" }, "Project managers"),
           managers.length ? h("div", { class: "chips" }, managers.map(n => h("span", { class: "chip" }, avatar(n), n)))
-          : h("span", { class: "sub" }, canManage() ? h("button", { class: "link", type: "button", onclick: () => projectDialog(p) }, "Add a project manager") : "None yet"))),
-      jobGlance(p),
+          : h("span", { class: "sub" }, canManage() ? h("button", { class: "link", type: "button", onclick: () => projectDialog(p) }, "Add a project manager") : "None yet")),
+        h("div", {}, h("span", { class: "label" }, "Crew"),
+          crewNames.length ? h("div", { class: "chips" }, crewNames.map(n => h("span", { class: "chip" }, avatar(n), n)))
+          : h("span", { class: "sub" }, canManage() ? h("button", { class: "link", type: "button", onclick: () => projectDialog(p) }, "Add crew") : "None yet"))),
+      canManage() && jobGlance(p),
       h("div", { class: "clockrow", id: "job-clock" }, clockCard(p)),
       h("div", { class: "grid2" },
         h("div", { class: "panel" }, h("h2", {}, "Daily logs"), logForm,
@@ -1127,7 +1149,7 @@
           canManage() ? portalPanel(p) : null,
           h("div", { class: "panel", id: "job-todos" }, h("h2", {}, "To-dos"), todoForm, todoErr,
             mine.length ? mine.map(t => todoRow(t)) : h("p", { class: "sub" }, "No to-dos yet.")),
-          activityPanel({ title: "Recent activity", projectId: p.id, limit: 8 }))),
+          canManage() && activityPanel({ title: "Recent activity", projectId: p.id, limit: 8 }))),
       jobPhotosPanel(p));
   }
 
@@ -1297,6 +1319,11 @@
     const mgrBox = h("div", { class: "mgrlist" }, team.members.map(m =>
       h("label", {}, h("input", { type: "checkbox", value: m.id, checked: mgrs.includes(m.id) ? "" : false }), avatar(m.name), m.name,
         m.id === me.id ? h("span", { class: "you" }, " (you)") : null)));
+    // Field crew only see the jobs they're on, so the office picks who works this one.
+    const crew = v.crewIds || [], field = team.members.filter(m => m.role === 2);
+    const crewBox = h("div", { class: "mgrlist" }, field.length ? field.map(m =>
+      h("label", {}, h("input", { type: "checkbox", value: m.id, checked: crew.includes(m.id) ? "" : false }), avatar(m.name), m.name))
+      : h("span", { class: "sub" }, "No field crew on your team yet. Invite them from the Team tab."));
     dialog(editing ? "Edit job" : "New job", [
       h("div", { class: "inline" },
         h("label", { style: "flex:3" }, "Job name", h("input", { name: "name", required: true, maxlength: 200, placeholder: "Kitchen remodel", value: v.name || "" })),
@@ -1310,10 +1337,13 @@
         h("label", { style: "flex:1" }, "Start date", h("input", { name: "startDate", type: "date", value: v.startDate || "" })),
         h("label", { style: "flex:1" }, "End date", h("input", { name: "endDate", type: "date", value: v.endDate || "" }))),
       h("div", { style: "display:grid;gap:6px" }, h("span", { class: "label" }, "Project managers"), mgrBox),
+      h("div", { style: "display:grid;gap:6px" }, h("span", { class: "label" }, "Crew"),
+        h("span", { class: "sub", style: "font-size:13px" }, "Field crew only see the jobs they're on (or have work scheduled on)."), crewBox),
       !editing && h("p", { class: "sub", style: "margin:0;font-size:13px" }, "Leave the job number blank to use " + next + ".")
     ], editing ? "Save changes" : "Create job", async (f) => {
       const body = { name: f.name, address: f.address || null, clientId: f.clientId || null, startDate: f.startDate || null, endDate: f.endDate || null,
-        number: f.number ? +f.number : null, managerIds: [...mgrBox.querySelectorAll("input:checked")].map(i => i.value) };
+        number: f.number ? +f.number : null, managerIds: [...mgrBox.querySelectorAll("input:checked")].map(i => i.value),
+        crewIds: [...crewBox.querySelectorAll("input:checked")].map(i => i.value) };
       if (editing) return api("/api/projects/" + editing.id, "PUT", body);
       const created = await api("/api/projects", "POST", body);
       selected = created.id;

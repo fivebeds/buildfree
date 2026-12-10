@@ -47,9 +47,10 @@ OWN_ID="$(send GET /api/me "$OWN" | pick id)"
 MARIA="$(send POST /api/clients "$OWN" '{"name":"María López","email":"maria@example.com","phone":"619-555-0100"}' | pick id)"
 JOE="$(send POST /api/clients "$OWN" '{"name":"Joe Smith","email":"joe@example.com","phone":"619-555-0142"}' | pick id)"
 
-KITCHEN="$(send POST /api/projects "$OWN" "{\"name\":\"Kitchen remodel\",\"address\":\"123 Main St, National City, CA\",\"clientId\":\"$MARIA\",\"startDate\":\"$(day '-10 days')\",\"endDate\":\"$(day '+30 days')\"}" | pick id)"
+# José is on both jobs' crews, so he sees them (field crew only see the jobs they're on).
+KITCHEN="$(send POST /api/projects "$OWN" "{\"name\":\"Kitchen remodel\",\"address\":\"123 Main St, National City, CA\",\"clientId\":\"$MARIA\",\"crewIds\":[\"$CREW_ID\"],\"startDate\":\"$(day '-10 days')\",\"endDate\":\"$(day '+30 days')\"}" | pick id)"
 send PUT "/api/projects/$KITCHEN/status" "$OWN" '{"status":1}' > /dev/null
-ADU="$(send POST /api/projects "$OWN" "{\"name\":\"Garage ADU\",\"address\":\"88 Elm St, Chula Vista, CA\",\"clientId\":\"$JOE\",\"startDate\":\"$(day '+21 days')\"}" | pick id)"
+ADU="$(send POST /api/projects "$OWN" "{\"name\":\"Garage ADU\",\"address\":\"88 Elm St, Chula Vista, CA\",\"clientId\":\"$JOE\",\"crewIds\":[\"$CREW_ID\"],\"startDate\":\"$(day '+21 days')\"}" | pick id)"
 
 send POST "/api/projects/$KITCHEN/todos" "$OWN" "{\"title\":\"Order cabinets\",\"dueDate\":\"$(day '-1 day')\"}" > /dev/null
 send POST "/api/projects/$KITCHEN/todos" "$OWN" "{\"title\":\"Call the inspector\",\"dueDate\":\"$(day 'today')\"}" > /dev/null

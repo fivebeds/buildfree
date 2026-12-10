@@ -221,6 +221,52 @@ call PUT "/api/photos/$PHOTO" "$F" '{"caption":"Changed"}' 403
 call POST "/api/todos/$TODO/toggle" "$F" "" 200
 call PUT "/api/logs/$FLOG" "$A" '{"notes":"Framing walls (checked)","crewCount":2}' 200
 
+echo "== Field crew only see the jobs they're on"
+# Frank manages $JOB. This job is one he's not on (numbered below the others so the later job-number check still holds).
+call POST /api/projects "$A" "{\"name\":\"Office-only job\",\"number\":3003,\"clientId\":\"$CLIENT\"}" 201
+OJ="$(field .id)"
+[[ "$(field '.crewIds')" == "[]" ]] || { echo "FAIL: a new job should start with no crew: $BODY"; exit 1; }
+call POST "/api/projects/$OJ/todos" "$A" '{"title":"Office-only to-do"}' 201
+OTODO="$(field .id)"
+call POST "/api/projects/$OJ/logs" "$A" '{"notes":"Office notes","date":"2026-12-01"}' 201
+OLOG="$(field .id)"
+call GET /api/projects "$F" "" 200
+[[ "$(echo "$BODY" | jq -r --arg j "$OJ" 'map(.id) | index($j)')" == "null" ]] || { echo "FAIL: field crew see a job they're not on: $BODY"; exit 1; }
+call GET "/api/projects/$OJ" "$F" "" 404
+call GET "/api/projects/$OJ/logs" "$F" "" 404
+call GET "/api/projects/$OJ/photos" "$F" "" 404
+call GET "/api/projects/$OJ/schedule" "$F" "" 404
+call POST "/api/projects/$OJ/logs" "$F" '{"notes":"Not my job"}' 404
+call POST "/api/projects/$OJ/todos" "$F" '{"title":"Not my job"}' 404
+call GET "/api/logs/$OLOG/photos" "$F" "" 404
+call PUT "/api/logs/$OLOG" "$F" '{"notes":"Changed"}' 404
+call POST "/api/todos/$OTODO/toggle" "$F" "" 404
+call GET /api/todos "$F" "" 200
+[[ "$(echo "$BODY" | jq -r --arg t "$OTODO" 'map(.id) | index($t)')" == "null" && "$(field 'length > 0')" == "true" ]] || { echo "FAIL: field crew should see only their jobs' to-dos: $BODY"; exit 1; }
+call POST /api/time/clock-in "$F" "{\"projectId\":\"$OJ\"}" 400
+call GET /api/clients "$F" "" 200
+[[ "$(field 'length')" == "1" && "$(field 'all(.[]; (has("email") or has("phone")) | not)')" == "true" ]] || { echo "FAIL: field crew should see only their jobs' client names, no phone or email: $BODY"; exit 1; }
+call GET /api/clients "$O" "" 200
+[[ "$(field '.[0] | has("email")')" == "true" ]] || { echo "FAIL: the office should see client contact info: $BODY"; exit 1; }
+call GET /api/team "$F" "" 200
+[[ "$(field '.members | length')" == "3" && "$(field '.invites | length')" == "0" && "$(field 'all(.members[]; has("email") | not)')" == "true" ]] || { echo "FAIL: field crew shouldn't see team emails or invites: $BODY"; exit 1; }
+# On the crew: now Frank sees it, and can log work and clock in there.
+call PUT "/api/projects/$OJ" "$A" "{\"name\":\"Office-only job\",\"number\":3003,\"crewIds\":[\"$FID\",\"$FID\"]}" 200
+[[ "$(field '.crewIds | length')" == "1" ]] || { echo "FAIL: crew not saved (duplicates should be dropped): $BODY"; exit 1; }
+call PUT "/api/projects/$OJ" "$A" "{\"name\":\"Office-only job\",\"crewIds\":[\"$BID\"]}" 400
+call PUT "/api/projects/$OJ" "$F" "{\"name\":\"Office-only job\",\"crewIds\":[]}" 403
+call GET "/api/projects/$OJ" "$F" "" 200
+call POST "/api/todos/$OTODO/toggle" "$F" "" 200
+# Leaving crewIds out keeps the crew; an empty list takes everyone off.
+call PUT "/api/projects/$OJ" "$A" '{"name":"Office-only job","number":3003}' 200
+[[ "$(field '.crewIds | length')" == "1" ]] || { echo "FAIL: an edit without crewIds should keep the crew: $BODY"; exit 1; }
+call PUT "/api/projects/$OJ" "$A" '{"name":"Office-only job","number":3003,"crewIds":[]}' 200
+call GET "/api/projects/$OJ" "$F" "" 404
+# Work assigned on the job's schedule also puts it on their list.
+call POST "/api/projects/$OJ/schedule" "$A" "{\"title\":\"Walkthrough\",\"startDate\":\"2026-12-02\",\"assigneeIds\":[\"$FID\"]}" 201
+call GET "/api/projects/$OJ" "$F" "" 200
+call DELETE "/api/projects/$OJ" "$A" "" 204
+
 echo "== Office staff manage jobs but not the team"
 call POST /api/clients "$O" '{"name":"Office client"}' 201
 OCLIENT="$(field .id)"
@@ -527,7 +573,7 @@ call GET /api/time/current "$F" "" 200
 call GET /api/time/now "$O" "" 200
 [[ "$(field 'length')" == "1" && "$(field '.[0].userName')" == "Frank R" ]] || { echo "FAIL: who's on the clock wrong: $BODY"; exit 1; }
 call GET /api/time/now "$F" "" 403
-call POST /api/projects "$A" '{"name":"Garage ADU"}' 201
+call POST /api/projects "$A" "{\"name\":\"Garage ADU\",\"crewIds\":[\"$FID\"]}" 201
 JOB2="$(field .id)"
 call POST /api/time/switch "$F" "{\"projectId\":\"$JOB\"}" 400
 call POST /api/time/switch "$F" "{\"projectId\":\"$JOB2\"}" 200
@@ -660,7 +706,7 @@ upload_to() {
   PASS=$((PASS + 1)); echo "ok   POST $path (upload to $folder) -> $status"
 }
 # A job of its own, numbered below the others so the later job-number check still holds.
-call POST /api/projects "$A" '{"name":"Photo job","number":3002}' 201
+call POST /api/projects "$A" "{\"name\":\"Photo job\",\"number\":3002,\"crewIds\":[\"$FID\"]}" 201
 PHJ="$(field .id)"
 upload_to "/api/projects/$PHJ/photos" "$A" 201 "Walk" "$PNG" "$JPG"
 [[ "$(field 'length')" == "2" && "$(field '[.[].folder] | unique | join(",")')" == "Walk" && "$(field '.[0].logId')" == "null" ]] || { echo "FAIL: upload to the Walk folder: $BODY"; exit 1; }
@@ -714,7 +760,7 @@ getfile "/api/photos/$LP1" "$A" 404
 
 echo "== Customer portal"
 # A job of its own, numbered below the others so the later job-number check still holds.
-call POST /api/projects "$A" "{\"name\":\"Bath remodel\",\"address\":\"9 Elm St\",\"clientId\":\"$CLIENT\",\"number\":3001}" 201
+call POST /api/projects "$A" "{\"name\":\"Bath remodel\",\"address\":\"9 Elm St\",\"clientId\":\"$CLIENT\",\"number\":3001,\"crewIds\":[\"$FID\"]}" 201
 PJ="$(field .id)"
 call POST "/api/projects/$PJ/logs" "$A" '{"notes":"Tile delivered","crewCount":2,"date":"2026-12-02"}' 201
 PLOG="$(field .id)"
@@ -917,6 +963,9 @@ else
   H="$(field .token)"
   call GET /api/me "$H" "" 200
   HID="$(field .id)"
+  # Field crew clock in only on the jobs they're on.
+  call POST /api/time/clock-in "$H" "{\"projectId\":\"$JOB\"}" 400
+  call PUT "/api/projects/$JOB" "$A" "$JOBEDIT,\"number\":5225,\"crewIds\":[\"$HID\"]}" 200
   call POST /api/time/clock-in "$H" "{\"projectId\":\"$JOB\",\"at\":\"$(date -u -d '-13 hours' +%FT%TZ)\"}" 200
   wait_mail "hal$RUN@example.com" 1
   [[ "$(echo "$MAIL" | jq -r .Subject)" == "You're still clocked in · Sigues con la entrada marcada" ]] || { echo "FAIL: reminder subject: $MAIL"; exit 1; }

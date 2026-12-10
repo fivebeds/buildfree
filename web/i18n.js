@@ -176,6 +176,15 @@
     "Switch": "Cambiar", "No time for this person this week.": "Esta persona no tiene horas esta semana.", "No time this week.": "No hay horas esta semana.",
     "You have no time this week.": "No tienes horas esta semana.", "Show time for": "Ver horas de", "Download": "Descargar", "Add time": "Agregar horas",
     "Totals": "Totales", "Your totals": "Tus totales", "Person": "Persona", "Regular": "Normales", "Overtime": "Extra", "Double": "Dobles",
+    // What field crew see, and the job's crew
+    "My jobs": "Mis trabajos", "Account": "Cuenta", "Crew": "Cuadrilla", "Add crew": "Agregar cuadrilla",
+    "You're not on any jobs yet.": "Todavía no estás en ningún trabajo.",
+    "Where you're going this week, your time clock and your to-dos.": "A dónde vas esta semana, tu reloj y tus pendientes.",
+    "You're not on any jobs yet. When the office adds you to a job, it shows up here.": "Todavía no estás en ningún trabajo. Cuando la oficina te agregue a un trabajo, aparecerá aquí.",
+    "No field crew on your team yet. Invite them from the Team tab.": "Todavía no hay personal de campo en tu equipo. Invítalos desde la pestaña Equipo.",
+    "Field crew only see the jobs they're on (or have work scheduled on).": "El personal de campo solo ve los trabajos en los que está (o donde tiene trabajo programado).",
+    "A crew member wasn't found on your team.": "No se encontró a alguien de la cuadrilla en tu equipo.",
+    "A job can have up to 100 crew members.": "Un trabajo puede tener hasta 100 personas en la cuadrilla.",
     // The job's "at a glance" row (summary.js)
     "Time to approve": "Horas por aprobar", "Waiting on customer": "Esperando al cliente", "Owed": "Por cobrar",
     "Nobody right now": "Nadie ahora", "None due yet": "Ninguno vence aún", "All caught up": "Todo al día",

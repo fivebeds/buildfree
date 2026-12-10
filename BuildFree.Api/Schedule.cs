@@ -6,8 +6,9 @@ namespace BuildFree.Api;
 // The schedule: what's happening on each job and when, and the company's work
 // calendar (which weekdays it works, plus holidays and other days off).
 //
-// Everyone sees the schedule. The owner and office plan it (add, edit, delete,
-// and set the work calendar). Anyone can check an item off.
+// Everyone sees the schedule (field crew only for the jobs they're on; see
+// Crew). The owner and office plan it (add, edit, delete, and set the work
+// calendar). Anyone can check an item off.
 public static class Schedule
 {
     const int MaxAssignees = 20;
@@ -83,7 +84,7 @@ public static class Schedule
         // jobs, plus which of those days are workdays. Without dates it's this
         // week, Monday to Sunday, in Pacific time. userId narrows it to the
         // items assigned to one person.
-        items.MapGet("/", async (DateOnly? from, DateOnly? to, Guid? userId, ClaimsPrincipal me, AppDbContext db) =>
+        items.MapGet("/", async (DateOnly? from, DateOnly? to, Guid? userId, ClaimsPrincipal me, HttpContext ctx, AppDbContext db) =>
         {
             var accountId = AccountId(me);
             var start = from ?? WorkWeek.Monday(Clock.Today());
@@ -92,6 +93,11 @@ public static class Schedule
             if (end.DayNumber - start.DayNumber >= MaxAgendaDays) return Bad($"Ask for up to {MaxAgendaDays} days at a time.");
             var q = db.ScheduleItems.Where(i => i.AccountId == accountId && i.StartDate <= end && i.EndDate >= start);
             if (userId is Guid uid) q = q.Where(i => i.AssigneeIds.Contains(uid));
+            if (ctx.Items["me"] is User user && Crew.IsCrew(user))
+            {
+                var jobIds = Crew.JobIds(db, user);   // field crew: only their jobs
+                q = q.Where(i => jobIds.Contains(i.ProjectId));
+            }
             var list = await q.OrderBy(i => i.StartDate).ThenBy(i => i.EndDate).ThenBy(i => i.Title).ToListAsync();
             var workDays = await db.Accounts.Where(a => a.Id == accountId).Select(a => a.WorkDays).FirstAsync();
             var off = await db.NonWorkdays.Where(d => d.AccountId == accountId && d.Date >= start && d.Date <= end)

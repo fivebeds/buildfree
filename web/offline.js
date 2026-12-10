@@ -4,7 +4,7 @@
 // separately for each login, and shown when the connection is down. That's
 // what the person saw last time they had signal.
 //
-// Saving: daily logs (with photos), to-dos and clocking in and out are put in
+// Saving: daily logs and job photos, to-dos and clocking in and out are put in
 // an outbox on the device when they can't be sent. The app shows them right
 // away, marked as waiting, and they're sent in the same order as soon as the
 // connection comes back. Clock-ins and clock-outs are sent with the time they
@@ -143,7 +143,8 @@
         author: me.name + " · " + say("waiting to send", "por enviar"), authorId: me.id, createdAt: at, pending: true };
       return { ...base, kind: "log", projectId: r[1], fake: id, json: init.body, shown, label: say("Daily log", "Reporte diario") + " · " + shown.date };
     }
-    if ((r = path.match(/^\/api\/logs\/([^/]+)\/photos$/)) && init.body instanceof FormData) {
+    const jobPhotos = path.match(/^\/api\/projects\/([^/]+)\/photos$/);
+    if (((r = path.match(/^\/api\/logs\/([^/]+)\/photos$/)) || jobPhotos) && init.body instanceof FormData) {
       const files = [], fields = {};
       for (const [name, value] of init.body.entries()) {
         // Kept as plain bytes: Safari can't store a photo file in the outbox in some cases (like
@@ -151,9 +152,10 @@
         if (value instanceof Blob) files.push({ name, bytes: await value.arrayBuffer(), type: value.type || "image/jpeg", filename: value.name || "photo.jpg" });
         else fields[name] = value;
       }
-      const projectId = await projectOfLog(r[1]);
-      const shown = files.map((f) => ({ id: fakeId(), logId: r[1], projectId, caption: fields.caption || null,
-        uploadedBy: me.name, uploadedById: me.id, createdAt: at, contentType: f.type, pending: true }));
+      // Straight to the job (a photo folder), or to a daily log.
+      const projectId = jobPhotos ? jobPhotos[1] : await projectOfLog(r[1]);
+      const shown = files.map((f) => ({ id: fakeId(), logId: jobPhotos ? null : r[1], folder: fields.folder || null, projectId, caption: fields.caption || null,
+        uploadedBy: me.name, uploadedById: me.id, createdAt: at, contentType: f.type, fileName: f.filename, pending: true }));
       return { ...base, kind: "photos", projectId, files, fields, fakes: shown.map((p) => p.id), shown,
         label: files.length + " " + say(files.length === 1 ? "photo" : "photos", files.length === 1 ? "foto" : "fotos") };
     }

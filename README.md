@@ -137,6 +137,10 @@ All endpoints except sign up and log in need `Authorization: Bearer <token>`. Ev
 | POST | `/api/invoices/{id}/payments` | Record a payment: amount, date, method (0 Check, 1 Card, 2 Cash, 3 Zelle, 4 Bank transfer, 5 Other) and an optional reference |
 | DELETE | `/api/payments/{id}` | Delete a payment entered by mistake |
 
+## Job at a glance
+
+The top of every job shows what needs attention, so nobody has to scroll the whole page: who's on the clock there now, open to-dos (and how many are past due or due today), what's on the schedule in the next 7 days, and, for the owner and office, hours waiting for approval from the last 2 weeks, estimates and change orders sent and waiting on the customer, and what the customer owes. A box turns red when something is late (a to-do, a schedule item or an invoice). Tap a box to jump to that part of the job, or to the Time tab. Field crew see their own clock, to-dos and the schedule.
+
 ## Photos
 
 Every job has a Photos section with all its photos, from daily logs and straight uploads, newest first and grouped by day. Photos can go in folders like "Walk" (before an estimate), "Demo" or "Final": upload into a folder, make a new one, select photos to move them or download them, and (owner and office) rename a folder. A daily log photo can also be filed in a folder, and stays there if its log is deleted. Folder names are kept as the job first spelled them, so "walk" goes into "Walk". Folder photos stay with the team: the customer portal only shows daily log photos.

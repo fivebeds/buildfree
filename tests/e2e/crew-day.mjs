@@ -346,6 +346,28 @@ await step('Laura', 'Uploads walk-through photos to a folder', async () => {
     await panel.locator('.ph-card').count() === 1, `${walk.length} in Walk`)
 }, O)
 
+await step('Laura', 'Uploads the plans and the contract', async () => {
+  const panel = O.locator('#job-files')
+  const upload = async (name, category) => {
+    await panel.getByRole('button', { name: 'Upload files' }).click()
+    const dlg = O.locator('dialog[open]')
+    await dlg.locator('input[type=file]').setInputFiles({ name, mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4\n% ' + name + '\n%%EOF\n') })
+    await dlg.locator('select[name=category]').selectOption({ label: category })
+    await dlg.getByRole('button', { name: 'Upload', exact: true }).click()
+    await panel.locator('.fl-row', { hasText: name }).waitFor({ timeout: 15000 })
+  }
+  await upload('Kitchen plans.pdf', 'Plans')
+  await upload('Signed contract.pdf', 'Contracts')
+  await shot(O, 'laura-files')
+  const office = await api(A, 'GET', `/api/projects/${job.id}/files`)
+  const contract = office.find((f) => f.fileName === 'Signed contract.pdf')
+  check('Laura', 'Uploads the plans and the contract; the contract starts as office only',
+    office.length === 2 && contract && contract.crewCanSee === false && await panel.locator('.fl-tag', { hasText: 'Office only' }).count() === 1, `${office.length} files`)
+  const joseToken = (await api(null, 'POST', '/api/auth/login', { email: `jose.${run}@example.com`, password: 'trial-pass-123' })).token
+  const crewList = await api(joseToken, 'GET', `/api/projects/${job.id}/files`)
+  check('José', 'Gets the plans but not the contract', crewList.length === 1 && crewList[0].fileName === 'Kitchen plans.pdf', crewList.map((f) => f.fileName).join(', '))
+}, O)
+
 /* ---------- María (homeowner) on her iPhone ---------- */
 const maria = await device(wk, devices['iPhone 15'], 'María')
 const M = maria.page

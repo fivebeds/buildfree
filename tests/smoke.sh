@@ -779,29 +779,32 @@ printf '%%PDF-1.4\n%% signed contract\n%%%%EOF\n' > "$CONTRACT_PDF"
 echo "not really a pdf" > "$FAKE_PDF"
 echo "<script>alert(1)</script>" > "$PAGE"
 printf 'PK\x03\x04 pretend spreadsheet' > "$SHEET"
-call GET "/api/projects/$PHJ/files" "$A" "" 200
+# A job of its own with Frank on the crew (numbered below the others so the later job-number check still holds).
+call POST /api/projects "$A" "{\"name\":\"Plans job\",\"number\":3005,\"crewIds\":[\"$FID\"]}" 201
+FILEJOB="$(field .id)"
+call GET "/api/projects/$FILEJOB/files" "$A" "" 200
 [[ "$(field 'length')" == "0" ]] || { echo "FAIL: a new job should have no files: $BODY"; exit 1; }
-files_up "/api/projects/$PHJ/files" "$A" 201 0 "" "$PLANS_PDF" "$SHEET"
+files_up "/api/projects/$FILEJOB/files" "$A" 201 0 "" "$PLANS_PDF" "$SHEET"
 [[ "$(field 'length')" == "2" && "$(field '.[0].fileName')" == "smoke_plans.pdf" && "$(field '.[0].contentType')" == "application/pdf" && "$(field '.[0].category')" == "0" && "$(field '.[0].crewCanSee')" == "true" && "$(field '.[0].storageKey')" == "null" ]] || { echo "FAIL: plans upload wrong: $BODY"; exit 1; }
 [[ "$(field '.[1].contentType')" == "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" ]] || { echo "FAIL: spreadsheet type wrong: $BODY"; exit 1; }
 PLANS="$(field '.[0].id')"; ORDER="$(field '.[1].id')"
-files_up "/api/projects/$PHJ/files" "$O" 201 2 "" "$CONTRACT_PDF"
+files_up "/api/projects/$FILEJOB/files" "$O" 201 2 "" "$CONTRACT_PDF"
 [[ "$(field '.[0].crewCanSee')" == "false" ]] || { echo "FAIL: contracts should start as office only: $BODY"; exit 1; }
 CONTRACT="$(field '.[0].id')"
-files_up "/api/projects/$PHJ/files" "$A" 201 2 true "$CONTRACT_PDF"
+files_up "/api/projects/$FILEJOB/files" "$A" 201 2 true "$CONTRACT_PDF"
 [[ "$(field '.[0].crewCanSee')" == "true" ]] || { echo "FAIL: the office can share a contract with the crew: $BODY"; exit 1; }
 call DELETE "/api/files/$(field '.[0].id')" "$A" "" 204
-files_up "/api/projects/$PHJ/files" "$A" 400 0 "" "$FAKE_PDF"
+files_up "/api/projects/$FILEJOB/files" "$A" 400 0 "" "$FAKE_PDF"
 [[ "$(field .error)" == *"isn't a file type BuildFree keeps"* ]] || { echo "FAIL: a fake PDF should be refused: $BODY"; exit 1; }
-files_up "/api/projects/$PHJ/files" "$A" 400 0 "" "$PAGE"
-files_up "/api/projects/$PHJ/files" "$A" 400 9 "" "$PLANS_PDF"
-files_up "/api/projects/$PHJ/files" "$A" 400 0 maybe "$PLANS_PDF"
-files_up "/api/projects/$PHJ/files" "$A" 400 0 ""
-files_up "/api/projects/$PHJ/files" "$F" 403 0 "" "$PLANS_PDF"
+files_up "/api/projects/$FILEJOB/files" "$A" 400 0 "" "$PAGE"
+files_up "/api/projects/$FILEJOB/files" "$A" 400 9 "" "$PLANS_PDF"
+files_up "/api/projects/$FILEJOB/files" "$A" 400 0 maybe "$PLANS_PDF"
+files_up "/api/projects/$FILEJOB/files" "$A" 400 0 ""
+files_up "/api/projects/$FILEJOB/files" "$F" 403 0 "" "$PLANS_PDF"
 getfile "/api/files/$PLANS" "$A" 200
 [[ "$CTYPE" == "application/pdf" ]] && cmp -s /tmp/smoke_file "$PLANS_PDF" || { echo "FAIL: the downloaded file should match the upload ($CTYPE)"; exit 1; }
 # Field crew on the job see what's shared with them, and nothing office only.
-call GET "/api/projects/$PHJ/files" "$F" "" 200
+call GET "/api/projects/$FILEJOB/files" "$F" "" 200
 [[ "$(field 'length')" == "2" && "$(echo "$BODY" | jq -r --arg c "$CONTRACT" 'map(.id) | index($c)')" == "null" ]] || { echo "FAIL: field crew should see only shared files: $BODY"; exit 1; }
 getfile "/api/files/$PLANS" "$F" 200
 getfile "/api/files/$CONTRACT" "$F" 404
@@ -817,16 +820,16 @@ getfile "/api/files/$PLANS" "$F" 404
 call PUT "/api/files/$PLANS" "$O" '{"crewCanSee":true}' 200
 # Other companies, and crew not on the job, can't reach them.
 getfile "/api/files/$PLANS" "$B" 404
-call GET "/api/projects/$PHJ/files" "$B" "" 404
-call PUT "/api/projects/$PHJ" "$A" '{"name":"Photo job","number":3002,"crewIds":[]}' 200
+call GET "/api/projects/$FILEJOB/files" "$B" "" 404
+call PUT "/api/projects/$FILEJOB" "$A" '{"name":"Plans job","number":3005,"crewIds":[]}' 200
 getfile "/api/files/$PLANS" "$F" 404
-call GET "/api/projects/$PHJ/files" "$F" "" 404
-call PUT "/api/projects/$PHJ" "$A" "{\"name\":\"Photo job\",\"number\":3002,\"crewIds\":[\"$FID\"]}" 200
-call GET "/api/activity?projectId=$PHJ&limit=30" "$A" "" 200
+call GET "/api/projects/$FILEJOB/files" "$F" "" 404
+call PUT "/api/projects/$FILEJOB" "$A" "{\"name\":\"Plans job\",\"number\":3005,\"crewIds\":[\"$FID\"]}" 200
+call GET "/api/activity?projectId=$FILEJOB&limit=30" "$A" "" 200
 for t in "added 2 files to Plans" "added smoke_contract.pdf to Contracts" "renamed smoke_plans.pdf to Kitchen plans rev C.pdf; moved Kitchen plans rev C.pdf to Permits" "made Kitchen plans rev C.pdf office only"; do
   [[ "$(echo "$BODY" | jq --arg t "$t" '[.[].text] | index($t) != null')" == "true" ]] || { echo "FAIL: activity is missing \"$t\": $BODY"; exit 1; }
 done
-call GET "/api/activity?projectId=$PHJ&limit=30" "$F" "" 200
+call GET "/api/activity?projectId=$FILEJOB&limit=30" "$F" "" 200
 [[ "$(echo "$BODY" | jq '[.[].text | select(. == "added smoke_contract.pdf to Contracts")] | length')" == "1" && "$(echo "$BODY" | jq '[.[].text | select(test("office only|renamed"))] | length')" == "0" && "$(echo "$BODY" | jq '[.[].text] | index("added 2 files to Plans") != null')" == "true" ]] || { echo "FAIL: field crew should see shared file lines only: $BODY"; exit 1; }
 PASS=$((PASS + 1)); echo "ok   job files: categories, crew sharing, downloads and activity"
 call DELETE "/api/files/$ORDER" "$O" "" 204

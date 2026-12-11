@@ -11,6 +11,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     public DbSet<DailyLog> Logs => Set<DailyLog>();
     public DbSet<TodoItem> Todos => Set<TodoItem>();
     public DbSet<LogPhoto> Photos => Set<LogPhoto>();
+    public DbSet<JobFile> JobFiles => Set<JobFile>();
     public DbSet<Invite> Invites => Set<Invite>();
     public DbSet<Estimate> Estimates => Set<Estimate>();
     public DbSet<EstimateItem> EstimateItems => Set<EstimateItem>();
@@ -55,6 +56,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
         b.Entity<TodoItem>().HasIndex(t => new { t.AccountId, t.ProjectId });
         b.Entity<LogPhoto>().HasIndex(p => new { p.AccountId, p.ProjectId });
         b.Entity<LogPhoto>().HasIndex(p => p.LogId);
+        b.Entity<JobFile>().HasIndex(f => new { f.AccountId, f.ProjectId });
 
         // Estimates and change orders share a table, numbered separately.
         // Deleting a job deletes its estimates, and deleting an estimate

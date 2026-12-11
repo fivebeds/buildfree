@@ -99,6 +99,9 @@ All endpoints except sign up and log in need `Authorization: Bearer <token>`. Ev
 | POST | `/api/projects/{id}/photos/move` | Move `photoIds` into `folder`, or out of their folder with `"folder": null`. Field crew only their own photos |
 | POST | `/api/projects/{id}/photo-folders/rename` | Owner and office only. Rename folder `from` to `to` (or merge it into another folder) |
 | GET | `/api/photos/{id}` | The image itself (needs the token like every other call) |
+| GET, POST | `/api/projects/{id}/files` | A job's files, newest first (field crew get only the ones shared with them); or upload up to 10 files (owner and office, form field `files`, plus optional `category` 0 Plans, 1 Permits, 2 Contracts, 3 Other, `crewCanSee` and `notes`) |
+| GET | `/api/files/{id}` | The file itself, as a download with its name |
+| PUT, DELETE | `/api/files/{id}` | Owner and office. Change a file's `fileName` (it keeps its extension), `category`, `notes` or `crewCanSee`, or delete it |
 | PUT, DELETE | `/api/photos/{id}` | Change a photo's caption, or delete it |
 | POST | `/api/projects/{id}/todos` | Add a to-do to a job |
 | GET | `/api/todos` | All to-dos for the company |
@@ -148,6 +151,12 @@ Every job has a Photos section with all its photos, from daily logs and straight
 The API accepts JPEG, PNG, GIF and WebP, checked by the file's contents rather than its name. Limits: 10 MB per photo, 10 photos per upload, 30 per daily log, 5,000 per job, and folder names up to 100 characters. The web app shrinks phone photos to at most 2,000 pixels on the long side before uploading (usually a few hundred KB), turns them upright, and uploads them in groups of 10.
 
 Uploaded files go in `BuildFree.Api/photo-uploads/` by default (ignored by git). Set `Photos:Path` in configuration, or the `Photos__Path` environment variable, to use another folder. Online, keep them in S3-compatible storage instead; see "Going online". If your local database was created before photos existed, reset it once with `docker compose down -v` then `docker compose up -d` so the photos table gets created.
+
+## Files
+
+Every job has a Files section for plans, permits, contracts and other paperwork: PDFs, photos, Word, Excel and PowerPoint files, CSV and text, DWG and DXF drawings, and ZIP files, up to 25 MB each and 10 at a time (2,000 per job). Each file is filed under Plans, Permits, Contracts or Other, can have a note ("Use rev B"), and opens or downloads from the job page.
+
+The owner and office upload, rename, re-file and delete files, and choose for each one whether the field crew on that job can see it. New files are shared with the crew, except contracts, which start as office only. Field crew see and download only the files shared with them, on the jobs they're on. Files go in the same storage as photos (see "Photos" and "Going online"), under `files/`. A file's type is checked by its extension and, where the type has one, by the start of the file, so a web page or program can't be stored as a PDF. Deleting a job deletes its files.
 
 ## Estimates
 
@@ -245,11 +254,11 @@ Each person gets their own login. Whoever signs up is the company's owner. The o
 |---|---|
 | Owner | Everything, including inviting people, changing roles and removing people |
 | Office | Jobs, clients, daily logs, photos, to-dos and everyone's time. Can't manage the team |
-| Field | Only the jobs they're on (see below). Clocks in and out, adds daily logs, photos and to-dos, and edits or deletes only the logs and photos they added |
+| Field | Only the jobs they're on (see below). Clocks in and out, adds daily logs, photos and to-dos, edits or deletes only the logs and photos they added, and sees the job files shared with them |
 
 ### What field crew see
 
-Field crew get a simpler app made for the job site: **My jobs**, **Time** and **Account** tabs. The Today screen shows where they're going this week (each job's schedule with a map link), their time clock and their to-dos. A job's page has its address and dates, its project managers and crew, the time clock, daily logs, schedule, to-dos and photos. They don't see clients' phone numbers or emails, estimates, change orders, invoices, the customer portal, the team's emails or invites, or the team's activity feed.
+Field crew get a simpler app made for the job site: **My jobs**, **Time** and **Account** tabs. The Today screen shows where they're going this week (each job's schedule with a map link), their time clock and their to-dos. A job's page has its address and dates, its project managers and crew, the time clock, daily logs, schedule, to-dos, photos and the files shared with them. They don't see clients' phone numbers or emails, estimates, change orders, invoices, the customer portal, the team's emails or invites, or the team's activity feed.
 
 They only see the jobs they work on: jobs where the office put them on the **Crew** (in Edit job), jobs they manage, and jobs where they're assigned something on the schedule. The API enforces this, not just the screens: any job they're not on, and its logs, photos, to-dos and schedule, answers "not found" for them, they can't clock in on it, and the job, to-do, schedule, client and activity lists leave it out. The client list gives them only the names of their jobs' clients, and the team list gives only names and roles.
 

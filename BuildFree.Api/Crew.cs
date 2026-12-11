@@ -28,7 +28,7 @@ public static class Crew
 
     // Runs on every request after the person is known. For field crew, an
     // address like /api/projects/{id}/..., /api/logs/{id}, /api/photos/{id},
-    // /api/todos/{id} or /api/schedule/{id} on a job they're not on gets 404.
+    // /api/todos/{id}, /api/schedule/{id} or /api/files/{id} on a job they're not on gets 404.
     public static async Task Guard(HttpContext ctx, Func<Task> next)
     {
         if (ctx.Items["me"] is User me && IsCrew(me))
@@ -44,6 +44,7 @@ public static class Crew
                     "photos" => await db.Photos.Where(p => p.Id == id && p.AccountId == me.AccountId).Select(p => (Guid?)p.ProjectId).FirstOrDefaultAsync(),
                     "todos" => await db.Todos.Where(t => t.Id == id && t.AccountId == me.AccountId).Select(t => (Guid?)t.ProjectId).FirstOrDefaultAsync(),
                     "schedule" => await db.ScheduleItems.Where(i => i.Id == id && i.AccountId == me.AccountId).Select(i => (Guid?)i.ProjectId).FirstOrDefaultAsync(),
+                    "files" => await db.JobFiles.Where(f => f.Id == id && f.AccountId == me.AccountId).Select(f => (Guid?)f.ProjectId).FirstOrDefaultAsync(),
                     _ => null
                 };
                 if (jobId is Guid job && !await CanSeeJob(db, me, job))

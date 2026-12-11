@@ -108,6 +108,30 @@ public class TodoItem
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 }
 
+// A file kept with a job (see JobFiles): plans, permits, contracts or other.
+public enum FileCategory { Plans, Permits, Contracts, Other }
+
+public class JobFile
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+    public Guid AccountId { get; set; }
+    public Guid ProjectId { get; set; }
+    public FileCategory Category { get; set; } = FileCategory.Other;
+    public string FileName { get; set; } = "";
+    public string ContentType { get; set; } = "";
+    public long SizeBytes { get; set; }
+    public string? Notes { get; set; }
+    // Whether field crew on the job can see and download it.
+    public bool CrewCanSee { get; set; } = true;
+    [JsonIgnore] public string StorageKey { get; set; } = "";
+    public string UploadedBy { get; set; } = "";
+    public Guid? UploadedById { get; set; }
+    public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+}
+
+// Left-out (null) fields keep what the file already has.
+public record FileRequest(string? FileName, int? Category, string? Notes, bool? CrewCanSee);
+
 // A job photo. It's added to a daily log (LogId), or straight to the job's
 // photos in a folder like "Walk" or "Demo" (Folder), and a daily log photo can
 // also be filed in a folder. The image file is kept in the photo store (see

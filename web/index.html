@@ -397,7 +397,7 @@
     return data;
   }
 
-  function logout() { token = null; store.set(null); me = null; team = { members: [], invites: [] }; projects = []; clients = []; todos = []; selected = null; photos = []; estimates = []; changeOrders = []; contract = null; estimateOpen = null; invoices = []; billing = null; invoiceOpen = null; jobSchedule = []; portalInfo = null; jobNow = []; jobUnapproved = []; clockEntry = null; clearPhotoCache(); render(); }
+  function logout() { token = null; store.set(null); me = null; team = { members: [], invites: [] }; projects = []; clients = []; todos = []; selected = null; photos = []; estimates = []; changeOrders = []; contract = null; estimateOpen = null; invoices = []; billing = null; invoiceOpen = null; jobSchedule = []; portalInfo = null; jobFiles = []; jobNow = []; jobUnapproved = []; clockEntry = null; clearPhotoCache(); render(); }
 
   async function loadData() {
     let clock;
@@ -577,6 +577,7 @@
   let invoices = [], billing = null, invoiceOpen = null; // invoiceOpen: an invoice id, "new", or null
   let jobSchedule = [];
   let portalInfo = null; // the job's customer portal settings (see portal-admin.js)
+  let jobFiles = []; // the job's files (see files.js)
   let jobNow = [], jobUnapproved = []; // who's on the clock now, and this job's last 2 weeks of time (office only; see summary.js)
   const todayStr = () => new Date().toLocaleDateString("en-CA");
   const fmtDate = (d) => d ? new Date(d + "T00:00:00").toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" }) : "";
@@ -585,7 +586,7 @@
     await loadData();
     const office = selected && canManage();
     const twoWeeks = new Date(); twoWeeks.setDate(twoWeeks.getDate() - 13);
-    [logs, photos, estimates, changeOrders, contract, invoices, billing, jobSchedule, portalInfo, jobNow, jobUnapproved] = selected
+    [logs, photos, estimates, changeOrders, contract, invoices, billing, jobSchedule, portalInfo, jobNow, jobUnapproved, jobFiles] = selected
       ? await Promise.all([
           api("/api/projects/" + selected + "/logs").catch(() => []),
           api("/api/projects/" + selected + "/photos").catch(() => []),
@@ -597,8 +598,9 @@
           api("/api/projects/" + selected + "/schedule").catch(() => []),
           office ? api("/api/projects/" + selected + "/portal").catch(() => null) : null,
           office ? api("/api/time/now").catch(() => []) : [],
-          office ? api("/api/time?from=" + twoWeeks.toLocaleDateString("en-CA") + "&to=" + todayStr() + "&projectId=" + selected).then(r => r.entries || []).catch(() => []) : []])
-      : [[], [], [], [], null, [], null, [], null, [], []];
+          office ? api("/api/time?from=" + twoWeeks.toLocaleDateString("en-CA") + "&to=" + todayStr() + "&projectId=" + selected).then(r => r.entries || []).catch(() => []) : [],
+          api("/api/projects/" + selected + "/files").catch(() => [])])
+      : [[], [], [], [], null, [], null, [], null, [], [], []];
     render();
   }
   async function selectJob(id) { selected = id; estimateOpen = null; invoiceOpen = null; await refresh(); }
@@ -1114,7 +1116,7 @@
           h("button", { class: "btn", onclick: () => phUploadDialog(p) }, "Upload photos"),
           h("button", { class: "btn ghost", onclick: () => document.getElementById("job-photos")?.scrollIntoView({ behavior: "smooth" }) }, "Photos (" + photos.length + ")"),
           canManage() && h("button", { class: "btn ghost", onclick: () => projectDialog(p) }, "Edit job"),
-          canManage() && h("button", { class: "btn ghost", onclick: () => confirmDelete("Delete “" + p.name + "”? Its daily logs, photos and to-dos are deleted too; time worked on it is kept. This can’t be undone.", "/api/projects/" + p.id, () => { selected = null; }) }, "Delete"))),
+          canManage() && h("button", { class: "btn ghost", onclick: () => confirmDelete("Delete “" + p.name + "”? Its daily logs, photos, files and to-dos are deleted too; time worked on it is kept. This can’t be undone.", "/api/projects/" + p.id, () => { selected = null; }) }, "Delete"))),
       h("p", { class: "sub" }, p.address && mapLink(p.address), p.address && when ? " · " : null, when || (p.address ? null : "No address or dates yet")),
       h("div", { class: "people" },
         canManage() && h("div", {}, h("span", { class: "label" }, "Client"),
@@ -1150,6 +1152,7 @@
           h("div", { class: "panel", id: "job-todos" }, h("h2", {}, "To-dos"), todoForm, todoErr,
             mine.length ? mine.map(t => todoRow(t)) : h("p", { class: "sub" }, "No to-dos yet.")),
           canManage() && activityPanel({ title: "Recent activity", projectId: p.id, limit: 8 }))),
+      jobFilesPanel(p),
       jobPhotosPanel(p));
   }
 
@@ -1409,6 +1412,7 @@
 <script src="quickbooks.js"></script>
 <script src="photos.js"></script>
 <script src="summary.js"></script>
+<script src="files.js"></script>
 <script src="portal-admin.js"></script>
 </body>
 </html>

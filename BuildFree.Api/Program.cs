@@ -586,8 +586,8 @@ projects.MapPut("/{id:guid}", async (Guid id, ProjectRequest r, ClaimsPrincipal 
     return Results.Ok(project);
 }).AddEndpointFilter(OfficeOnly);
 
-// Deleting a job also deletes its daily logs, their photos, its to-dos, its
-// schedule, and its draft estimates and invoices. Time worked on it is kept.
+// Deleting a job also deletes its daily logs, their photos, its files, its
+// to-dos, its schedule, and its draft estimates and invoices. Time worked on it is kept.
 // A job with an approved estimate or change order, or an invoice that went
 // out, holds real money records, so it can't be deleted; mark it Complete instead.
 projects.MapDelete("/{id:guid}", async (Guid id, ClaimsPrincipal me, HttpContext ctx, AppDbContext db, IPhotoStore store, ILogger<Program> logger) =>
@@ -602,10 +602,12 @@ projects.MapDelete("/{id:guid}", async (Guid id, ClaimsPrincipal me, HttpContext
     db.Photos.RemoveRange(photos);
     db.Logs.RemoveRange(await db.Logs.Where(l => l.ProjectId == id && l.AccountId == accountId).ToListAsync());
     db.Todos.RemoveRange(await db.Todos.Where(t => t.ProjectId == id && t.AccountId == accountId).ToListAsync());
+    var files = await JobFiles.ForJob(db, accountId, id);
     db.Projects.Remove(project);
     Feed.Add(db, Me(ctx), "job", "deleted the job", project);
     await db.SaveChangesAsync();
     await DeletePhotoFiles(photos, store, logger);
+    await JobFiles.DeleteStored(files, store, logger);
     return Results.NoContent();
 }).AddEndpointFilter(OfficeOnly);
 
@@ -1221,5 +1223,6 @@ app.MapSchedule();
 app.MapTimeClock();
 app.MapQuickBooks();
 app.MapPortal();
+app.MapJobFiles();
 
 app.Run();

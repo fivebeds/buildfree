@@ -1193,6 +1193,65 @@ call GET "/api/estimates/$ESTCOPY" "$A" "" 404
 call GET "/api/estimates/$CO1" "$A" "" 404
 call GET "/api/invoices/$INV1" "$A" "" 404
 
+echo "== Moving data in and out"
+# Download everything: owner only, a real ZIP with the data, spreadsheets and files, and no passwords.
+getfile /api/export "$F" 403
+getfile /api/export "$O" 403
+getfile /api/export "$A" 200
+[[ "$CTYPE" == "application/zip" ]] || { echo "FAIL: export should be a ZIP: $CTYPE"; exit 1; }
+zipread() { python3 -c 'import sys, zipfile; z = zipfile.ZipFile(sys.argv[1]); sys.stdout.buffer.write(z.read(sys.argv[2]) if len(sys.argv) > 2 else "\n".join(z.namelist()).encode())' /tmp/smoke_file "$@"; }
+NAMES="$(zipread)"
+for n in README.txt data/company.json data/team.json data/jobs.json data/clients.json data/time.json data/invoices.json data/estimates.json data/files.json spreadsheets/jobs.csv spreadsheets/time.csv "files/#3005 Plans job/Permits/Kitchen plans rev C.pdf"; do
+  grep -qxF "$n" <<< "$NAMES" || { echo "FAIL: export is missing $n: $NAMES"; exit 1; }
+done
+zipread "files/#3005 Plans job/Permits/Kitchen plans rev C.pdf" | cmp -s - "$PLANS_PDF" || { echo "FAIL: exported file should match the upload"; exit 1; }
+[[ "$(zipread data/jobs.json | jq '[.[].name] | index("Plans job") != null')" == "true" ]] || { echo "FAIL: export jobs.json wrong"; exit 1; }
+[[ "$(zipread data/team.json | jq 'length > 0 and all(.[]; has("passwordHash") | not)')" == "true" ]] && ! zipread data/team.json | grep -qi 'hash' || { echo "FAIL: export must not include passwords"; exit 1; }
+zipread spreadsheets/jobs.csv | head -1 | grep -q 'Number,Name,Address,Status,Client,Start,End,Created' || { echo "FAIL: jobs.csv header wrong"; exit 1; }
+call GET "/api/activity?limit=1" "$A" "" 200
+[[ "$(field '.[0].text')" == "downloaded all of the company's data" ]] || { echo "FAIL: export should be in the activity: $BODY"; exit 1; }
+PASS=$((PASS + 1)); echo "ok   export: ZIP with data, spreadsheets and files, owner only"
+
+# Import jobs: rows as the web app reads them from a Buildertrend or other spreadsheet.
+ROWS='{"rows":[
+ {"name":"Imported kitchen","number":"#4001","address":"1 Import St","status":"Open","startDate":"11/02/2026","endDate":"2027-01-15","clientName":"Ivy Import","clientEmail":"IVY@example.com","clientPhone":"619-555-0199"},
+ {"name":"Imported ADU","status":"Presale","startDate":"Dec 1, 2026","clientName":"Ivy Import","clientEmail":"ivy@example.com"},
+ {"name":"Plans job"},
+ {"name":""},
+ {"name":"Bad dates","startDate":"2027-02-01","endDate":"2027-01-01"},
+ {"name":"Imported kitchen","address":"1 Import St"},
+ {"name":"Bad email","clientName":"X","clientEmail":"not-an-email"},
+ {"name":"Number taken","number":"4001"},
+ {"name":"Held deck","status":"On Hold","startDate":"13/45/2026"},
+ {"name":"Held deck","status":"On Hold"}]}'
+call POST "/api/import/jobs?dryRun=true" "$F" "$ROWS" 403
+call POST "/api/import/jobs?dryRun=true" "$O" "$ROWS" 200
+[[ "$(field .added)" == "4" && "$(field .clientsAdded)" == "1" && "$(field .dryRun)" == "true" && "$(field '[.skipped[] | "\(.row) \(.reason)"] | join("; ")')" == "3 Already in BuildFree; 4 No job name; 5 The end date is before the start date; 6 In the file twice; 7 The client email doesn't look right; 9 The start date isn't a date" ]] || { echo "FAIL: import dry run wrong: $BODY"; exit 1; }
+call GET /api/projects "$A" "" 200
+[[ "$(field '[.[].name] | index("Imported kitchen")')" == "null" ]] || { echo "FAIL: a dry run shouldn't save anything: $BODY"; exit 1; }
+call POST /api/import/jobs "$O" "$ROWS" 200
+[[ "$(field .added)" == "4" && "$(field .clientsAdded)" == "1" && "$(field .dryRun)" == "false" ]] || { echo "FAIL: import wrong: $BODY"; exit 1; }
+call GET /api/projects "$A" "" 200
+KIT="$(echo "$BODY" | jq -c '.[] | select(.name == "Imported kitchen")')"; ADU="$(echo "$BODY" | jq -c '.[] | select(.name == "Imported ADU")')"
+[[ "$(jq -r '[.number, .status, .startDate, .endDate, .address] | @tsv' <<< "$KIT")" == "$(printf '4001\t1\t2026-11-02\t2027-01-15\t1 Import St')" ]] || { echo "FAIL: imported job wrong: $KIT"; exit 1; }
+[[ "$(jq -r '[.status, .startDate] | @tsv' <<< "$ADU")" == "$(printf '0\t2026-12-01')" && "$(jq -r .clientId <<< "$ADU")" == "$(jq -r .clientId <<< "$KIT")" ]] || { echo "FAIL: imported ADU wrong (same client expected): $ADU"; exit 1; }
+[[ "$(field '[.[] | select(.name == "Held deck")][0].status')" == "2" && "$(field '[.[] | select(.name == "Number taken")][0].number != 4001')" == "true" ]] || { echo "FAIL: imported status or number wrong: $BODY"; exit 1; }
+[[ "$(field '[.[].number] | length == (unique | length)')" == "true" ]] || { echo "FAIL: imported job numbers should be unique: $BODY"; exit 1; }
+call GET /api/clients "$A" "" 200
+[[ "$(field '[.[] | select(.name == "Ivy Import")] | length')" == "1" && "$(field '[.[] | select(.name == "Ivy Import")][0].email')" == "ivy@example.com" ]] || { echo "FAIL: imported client wrong: $BODY"; exit 1; }
+# The same file again adds nothing.
+call POST /api/import/jobs "$O" "$ROWS" 200
+[[ "$(field .added)" == "0" && "$(field .clientsAdded)" == "0" ]] || { echo "FAIL: importing twice should add nothing: $BODY"; exit 1; }
+call POST /api/import/jobs "$O" '{"rows":[]}' 400
+call POST /api/import/jobs "$O" "$(jq -nc '{rows: [range(2001) | {name: "Row \(.)"}]}')" 400
+call GET "/api/activity?limit=3" "$A" "" 200
+[[ "$(field '[.[].text] | index("imported 4 jobs") != null')" == "true" ]] || { echo "FAIL: import should be in the activity: $BODY"; exit 1; }
+# Import clients: matched by email, then name.
+call POST /api/import/clients "$O" '{"rows":[{"name":"Ivy I.","email":"ivy@example.com"},{"name":"Carl Client","email":"carl@example.com","phone":"555-0100"},{"name":"carl client"},{"name":"","email":"nobody@example.com"},{"name":"Bad","email":"nope"}]}' 200
+[[ "$(field .added)" == "1" && "$(field '[.skipped[] | "\(.row) \(.reason)"] | join("; ")')" == "1 Already in BuildFree; 3 Already in BuildFree; 4 No client name; 5 The client email doesn't look right" ]] || { echo "FAIL: client import wrong: $BODY"; exit 1; }
+call POST /api/import/clients "$F" '{"rows":[{"name":"Crew client"}]}' 403
+PASS=$((PASS + 1)); echo "ok   import: jobs and clients, dry run, duplicates skipped, office only"
+
 # Last, because it uses up this network's login tries for a minute.
 echo "== Too many tries from one network get slowed down"
 LIMITED=""

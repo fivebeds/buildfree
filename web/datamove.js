@@ -32,7 +32,7 @@ async function dmReadFile(file) {
 }
 
 function dmReadCsv(text) {
-  text = text.replace(/^﻿/, "");
+  text = text.replace(/^\uFEFF/, "");
   // Semicolons or tabs instead of commas, when the first line says so.
   const first = text.split(/\r?\n/, 1)[0] || "";
   const sep = [",", ";", "\t"].map(s => [s, first.split(s).length]).sort((a, b) => b[1] - a[1])[0][0];

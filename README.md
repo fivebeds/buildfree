@@ -89,6 +89,9 @@ All endpoints except sign up and log in need `Authorization: Bearer <token>`. Ev
 | PUT, DELETE | `/api/time/{id}` | Owner and office only. Fix or delete time (not once it's approved) |
 | POST | `/api/time/approve` | Owner and office only. Approve `entryIds`, or unapprove them with `"approved": false` |
 | GET | `/api/quickbooks/customers` | Owner and office only. Every client, as a CSV file QuickBooks Online can import |
+| GET | `/api/export` | Owner only. Everything the company has in BuildFree, as one ZIP (see "Moving your data") |
+| POST | `/api/import/jobs` | Owner and office. Add jobs (and their clients) from spreadsheet rows: `rows` of `name`, `number`, `address`, `status`, `startDate`, `endDate`, `clientName`, `clientEmail`, `clientPhone`, all text. Up to 2,000 rows; with `?dryRun=true` nothing is saved. Returns `added`, `clientsAdded` and `skipped` (row and reason) |
+| POST | `/api/import/clients` | Owner and office. Add clients from rows of `name`, `email`, `phone`, the same way |
 | GET | `/api/quickbooks/invoices` | Owner and office only. Sent invoices issued between `from` and `to` (this month so far by default), as a CSV file QuickBooks Online can import; up to 100 invoices |
 | GET | `/api/quickbooks/payments` | Owner and office only. Payments between `from` and `to`, as a CSV list for recording them in QuickBooks |
 | GET, PUT | `/api/work-calendar` | The weekdays the company works (0 Sunday to 6 Saturday) and its days off. Changing it is owner and office only; it replaces the whole list |
@@ -157,6 +160,18 @@ Uploaded files go in `BuildFree.Api/photo-uploads/` by default (ignored by git).
 Every job has a Files section for plans, permits, contracts and other paperwork: PDFs, photos, Word, Excel and PowerPoint files, CSV and text, DWG and DXF drawings, and ZIP files, up to 25 MB each and 10 at a time (2,000 per job). Each file is filed under Plans, Permits, Contracts or Other, can have a note ("Use rev B"), and opens or downloads from the job page.
 
 The owner and office upload, rename, re-file and delete files, and choose for each one whether the field crew on that job can see it. New files are shared with the crew, except contracts, which start as office only. Field crew see and download only the files shared with them, on the jobs they're on. Files go in the same storage as photos (see "Photos" and "Going online"), under `files/`. A file's type is checked by its extension and, where the type has one, by the start of the file, so a web page or program can't be stored as a PDF. Deleting a job deletes its files.
+
+## Moving your data
+
+**Coming from Buildertrend or a spreadsheet.** On the Clients tab, **Import jobs** or **Import clients** takes an Excel (.xlsx) or CSV file. In Buildertrend, export the Jobs list or Customer Contacts to Excel first (for contacts, add the Email column to the view). The file is read in the browser: BuildFree finds the header row (skipping a title line), guesses which column is the job name, address, city, state, ZIP, status, start and end dates, client name, email and phone from common names (Buildertrend's included), and shows the matches and the first rows so you can fix anything before importing. It then says what will happen ("12 jobs will be added (and 5 new clients). 2 rows skipped:" and why) before anything is saved.
+
+- Jobs already in BuildFree (same name and address) and rows repeated in the file are skipped, so importing the same file twice adds nothing.
+- Clients are matched by email, then by name, so a customer with several jobs becomes one client.
+- A job keeps its number from the file when it's free; otherwise it gets the next one.
+- Statuses are read from other apps' words: Open or In progress is Active, Presale or Lead is Planning, On hold is On hold, Closed or Completed is Complete.
+- Dates can be Excel dates, 2026-12-31, 12/31/2026 or Dec 31, 2026.
+
+**Download everything.** The owner can download the whole company in one ZIP from the Clients tab: `spreadsheets/` (jobs, clients, to-dos and time as CSV for Excel or Google Sheets), `photos/` and `files/` (every photo and job file in a folder per job), and `data/` (every list as JSON: company, team, clients, jobs, daily logs, photos, files, to-dos, schedule, days off, estimates and change orders with their lines, invoices with lines and payments, time, and activity). Passwords and sign-in codes are never included. The download is noted in the activity feed (office only).
 
 ## Estimates
 

@@ -176,6 +176,38 @@
     "Switch": "Cambiar", "No time for this person this week.": "Esta persona no tiene horas esta semana.", "No time this week.": "No hay horas esta semana.",
     "You have no time this week.": "No tienes horas esta semana.", "Show time for": "Ver horas de", "Download": "Descargar", "Add time": "Agregar horas",
     "Totals": "Totales", "Your totals": "Tus totales", "Person": "Persona", "Regular": "Normales", "Overtime": "Extra", "Double": "Dobles",
+    // Moving data in and out (datamove.js)
+    "Move your data": "Mueve tus datos", "Import jobs": "Importar trabajos", "Import clients": "Importar clientes",
+    "Import": "Importar", "Importing…": "Importando…", "Checking…": "Revisando…", "(none)": "(ninguna)",
+    "City": "Ciudad", "State": "Estado", "Job status": "Estado del trabajo", "ZIP": "Código postal", "Client name": "Nombre del cliente",
+    "Client email": "Correo del cliente", "Client phone": "Teléfono del cliente", "First name": "Nombre", "Last name": "Apellido",
+    "Download everything": "Descargar todo", "Getting your data ready…": "Preparando tus datos…",
+    "Choose Excel or CSV file": "Elegir archivo de Excel o CSV",
+    "Coming from Buildertrend or a spreadsheet? Export your jobs or customer contacts to Excel there, then bring them in here. Rows already in BuildFree are skipped, so it's safe to import the same file again.":
+      "¿Vienes de Buildertrend o de una hoja de cálculo? Exporta ahí tus trabajos o contactos de clientes a Excel y tráelos aquí. Las filas que ya están en BuildFree se saltan, así que puedes importar el mismo archivo otra vez sin problema.",
+    "Download everything: all your jobs, clients, logs, time, estimates and invoices as spreadsheets and data files, plus every photo and file, in one ZIP. It's your data; take it anywhere.":
+      "Descargar todo: todos tus trabajos, clientes, reportes, horas, presupuestos y facturas como hojas de cálculo y archivos de datos, más cada foto y archivo, en un ZIP. Son tus datos; llévalos a donde quieras.",
+    "Coming from Buildertrend or a spreadsheet? Import your jobs": "¿Vienes de Buildertrend o de una hoja de cálculo? Importa tus trabajos",
+    "In Buildertrend, open your Jobs list and export it to Excel. Any spreadsheet with a job name column works too. Clients in the file are added or matched by email and name.":
+      "En Buildertrend, abre tu lista de trabajos y expórtala a Excel. También sirve cualquier hoja de cálculo con una columna de nombre del trabajo. Los clientes del archivo se agregan o se buscan por correo y nombre.",
+    "In Buildertrend, open Customer Contacts and export it to Excel (add the Email column to the view first). Any spreadsheet with a name column works too.":
+      "En Buildertrend, abre los contactos de clientes y expórtalos a Excel (primero agrega la columna de correo a la vista). También sirve cualquier hoja de cálculo con una columna de nombre.",
+    "Match the columns. We guessed from the column names; change any that are wrong.": "Empareja las columnas. Las adivinamos por sus nombres; cambia las que estén mal.",
+    "Pick the column with the job name.": "Elige la columna con el nombre del trabajo.", "Pick the column with the client name.": "Elige la columna con el nombre del cliente.",
+    "That file has no rows under its column names.": "Ese archivo no tiene filas debajo de los nombres de las columnas.",
+    "That's an old Excel file (.xls). Open it in Excel and save it as .xlsx or .csv, then try again.": "Ese es un archivo de Excel antiguo (.xls). Ábrelo en Excel, guárdalo como .xlsx o .csv e inténtalo de nuevo.",
+    "That Excel file looks damaged. Try saving it again, or as .csv.": "Ese archivo de Excel parece dañado. Intenta guardarlo de nuevo, o como .csv.",
+    "Couldn't find a sheet in that Excel file.": "No se encontró ninguna hoja en ese archivo de Excel.",
+    "There are no rows to import.": "No hay filas para importar.", "Only the owner can download all of the company's data.": "Solo el dueño puede descargar todos los datos de la empresa.",
+    "Only the owner or office staff can import.": "Solo el dueño o la oficina pueden importar.",
+    "Someone added a job at the same time. Try the import again; jobs already in BuildFree are skipped.": "Alguien agregó un trabajo al mismo tiempo. Vuelve a importar; los trabajos que ya están en BuildFree se saltan.",
+    "No job name": "Sin nombre de trabajo", "No client name": "Sin nombre de cliente", "Already in BuildFree": "Ya está en BuildFree", "In the file twice": "Está dos veces en el archivo",
+    "Job name is too long": "El nombre del trabajo es demasiado largo", "Address is too long": "La dirección es demasiado larga",
+    "The start date isn't a date": "La fecha de inicio no es una fecha", "The end date isn't a date": "La fecha de fin no es una fecha",
+    "The end date is before the start date": "La fecha de fin es antes de la de inicio",
+    "Client email or phone without a client name": "Correo o teléfono del cliente sin nombre de cliente", "Client name is too long": "El nombre del cliente es demasiado largo",
+    "The client email doesn't look right": "El correo del cliente no parece correcto", "Client phone is too long": "El teléfono del cliente es demasiado largo",
+    "downloaded all of the company's data": "descargó todos los datos de la empresa",
     // Job files (files.js)
     "Files": "Archivos", "Upload files": "Subir archivos", "Plans": "Planos", "Permits": "Permisos", "Contracts": "Contratos",
     "Office only": "Solo oficina", "Choose files": "Elegir archivos", "Edit file": "Editar archivo",
@@ -400,6 +432,24 @@
     [/^Uploading (\d+) of (\d+)…$/, (m) => "Subiendo " + m[1] + " de " + m[2] + "…"],
     [/^Folder: (.+)$/, (m) => "Carpeta: " + m[1]],
     [/^A job can hold up to (\d+) photos\.$/, (m) => "Un trabajo puede tener hasta " + m[1] + " fotos."],
+    // Moving data in and out (datamove.js)
+    [/^Import (\d+) jobs?$/, (m) => "Importar " + plural(m[1], "trabajo", "trabajos")],
+    [/^Import (\d+) clients?$/, (m) => "Importar " + plural(m[1], "cliente", "clientes")],
+    [/^(\d+) jobs? will be added$/, (m) => plural(m[1], "trabajo se agregará", "trabajos se agregarán")],
+    [/^(\d+) clients? will be added$/, (m) => plural(m[1], "cliente se agregará", "clientes se agregarán")],
+    [/^(\d+) jobs? added$/, (m) => plural(m[1], "trabajo agregado", "trabajos agregados")],
+    [/^(\d+) clients? added$/, (m) => plural(m[1], "cliente agregado", "clientes agregados")],
+    [/^\(and 1 new client\)\.$/, () => "(y 1 cliente nuevo)."],
+    [/^\(and (\d+) new clients\)\.$/, (m) => "(y " + m[1] + " clientes nuevos)."],
+    [/^(\d+) rows? skipped:$/, (m) => plural(m[1], "fila saltada:", "filas saltadas:")],
+    [/^Row (\d+)$/, (m) => "Fila " + m[1]],
+    [/^First 5 of (\d+) rows\.$/, (m) => "Primeras 5 de " + m[1] + " filas."],
+    [/^(\d+) rows\.$/, (m) => m[1] + " filas."],
+    [/^Import up to (.+) rows at a time\.$/, (m) => "Importa hasta " + m[1] + " filas a la vez."],
+    [/^imported (\d+) jobs$/, (m) => "importó " + m[1] + " trabajos"],
+    [/^imported the job (.+)$/, (m) => "importó el trabajo " + m[1]],
+    [/^imported 1 client$/, () => "importó 1 cliente"],
+    [/^imported (\d+) clients$/, (m) => "importó " + m[1] + " clientes"],
     // Job files (files.js)
     [/^(\d+) files? ready$/, (m) => plural(m[1], "archivo listo", "archivos listos")],
     [/^“(.+)” is larger than 25 MB\.$/, (m) => "“" + m[1] + "” pesa más de 25 MB."],
@@ -601,6 +651,7 @@
   function doText(node) {
     const p = node.parentNode;
     if (!p || SKIP.has(p.nodeName)) return;
+    if (p.closest && p.closest('[translate="no"]')) return;   // people's own words, like column names from their file
     let rec = english.get(node);
     if (!rec || node.data !== rec.shown) rec = { en: node.data };
     const out = translate(rec.en);

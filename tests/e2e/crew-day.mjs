@@ -368,6 +368,31 @@ await step('Laura', 'Uploads the plans and the contract', async () => {
   check('José', 'Gets the plans but not the contract', crewList.length === 1 && crewList[0].fileName === 'Kitchen plans.pdf', crewList.map((f) => f.fileName).join(', '))
 }, O)
 
+await step('Laura', 'Imports jobs from a Buildertrend-style spreadsheet', async () => {
+  await O.locator('.tabs').first().getByRole('button', { name: 'Clients' }).click()
+  await O.getByRole('button', { name: 'Import jobs', exact: true }).click()
+  const dlg = O.locator('dialog[open]')
+  // A title line, then Buildertrend-like column names; María is already a client (matched by email).
+  const csv = 'Jobs List\r\nJob Name,Job Status,Street Address,City,State,Zip,Projected Start,Owner,Owner Email\r\n' +
+    'Bathroom refresh,Open,77 Palm Ave,National City,CA,91950,01/12/2027,María López,maria@example.com\r\n' +
+    '"Fence, back yard",Presale,12 Elm St,Chula Vista,CA,91910,,Pat Green,pat@example.com\r\n'
+  await dlg.locator('input[type=file]').setInputFiles({ name: 'jobs.csv', mimeType: 'text/csv', buffer: Buffer.from(csv) })
+  const go = dlg.getByRole('button', { name: 'Import 2 jobs' })
+  await go.waitFor({ timeout: 15000 })
+  const preview = (await dlg.locator('.dm-sum').innerText()).replace(/\s+/g, ' ')
+  await shot(O, 'laura-import')
+  await go.click()
+  await dlg.getByText('2 jobs added').waitFor({ timeout: 15000 })
+  await dlg.getByRole('button', { name: 'Done' }).click()
+  const jobs = await api(A, 'GET', '/api/projects')
+  const clients = await api(A, 'GET', '/api/clients')
+  const bath = jobs.find((j) => j.name === 'Bathroom refresh'), fence = jobs.find((j) => j.name === 'Fence, back yard')
+  const maria = clients.find((c) => c.email === 'maria@example.com')
+  check('Laura', 'Imports 2 jobs from a spreadsheet: columns matched, María reused, Pat added',
+    /2 jobs will be added \(and 1 new client\)/.test(preview) && bath && fence && bath.clientId === maria?.id && bath.startDate === '2027-01-12' &&
+    bath.status === 1 && fence.address === '12 Elm St, Chula Vista, CA 91910' && clients.some((c) => c.name === 'Pat Green'), preview)
+}, O)
+
 /* ---------- María (homeowner) on her iPhone ---------- */
 const maria = await device(wk, devices['iPhone 15'], 'María')
 const M = maria.page

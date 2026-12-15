@@ -1,0 +1,92 @@
+# Puts the newest BuildFree online on Azure. It runs by itself after "Build
+# and test" passes on a push to main (a merged pull request), and can be run
+# by hand from the Actions tab (Deploy to Azure > Run workflow).
+#
+# It does nothing until infra/azure/setup.sh has been run once and its six
+# AZURE_* variables are saved in the repository's Actions variables (see
+# docs/azure.md). There is no Azure password here: GitHub proves who it is to
+# Azure for each run, and Azure only lets the main branch of this repository in.
+#
+# Steps: build the same container image the "docker" check tested, push it to
+# the Azure registry tagged with the commit, switch the app to it, then wait
+# until /api/health answers with that commit. If the new version doesn't come
+# up in 10 minutes the run fails; see the app's Log stream in the Azure portal.
+# To go back, use the "Revert" button on the pull request that broke it and
+# merge the revert; it deploys like any other change.
+name: Deploy to Azure
+
+on:
+  workflow_run:
+    workflows: ["Build and test"]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write   # lets GitHub prove who it is to Azure
+
+# One deploy at a time; a newer one waits for the one running.
+concurrency:
+  group: deploy-azure
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: >-
+      vars.AZURE_WEBAPP_NAME != '' &&
+      (github.event_name == 'workflow_dispatch' ||
+       (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push'))
+    runs-on: ubuntu-latest
+    # No "environment:" here on purpose: it would change how GitHub identifies
+    # itself to Azure, and Azure only trusts the main branch (see setup.sh).
+    env:
+      SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+      RG: ${{ vars.AZURE_RESOURCE_GROUP }}
+      APP: ${{ vars.AZURE_WEBAPP_NAME }}
+      REGISTRY: ${{ vars.AZURE_REGISTRY_NAME }}
+
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ env.SHA }}
+
+      - name: Sign in to Azure
+        uses: azure/login@v2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Build the container image and push it to the Azure registry
+        run: |
+          TAG="${SHA::12}"
+          SERVER="$(az acr show --name "$REGISTRY" --query loginServer -o tsv)"
+          az acr login --name "$REGISTRY"
+          docker build --build-arg BUILDFREE_VERSION="$TAG" -t "$SERVER/buildfree:$TAG" -t "$SERVER/buildfree:latest" .
+          docker push --all-tags "$SERVER/buildfree"
+          echo "TAG=$TAG" >> "$GITHUB_ENV"
+          echo "SERVER=$SERVER" >> "$GITHUB_ENV"
+
+      - name: Switch the app to the new version
+        run: |
+          az webapp config set --resource-group "$RG" --name "$APP" \
+            --linux-fx-version "DOCKER|$SERVER/buildfree:$TAG" -o none
+
+      # The database is upgraded when the new version starts. Pulling the image
+      # and starting can take a few minutes on the small plan.
+      - name: Wait until the new version is live
+        run: |
+          HOST="$(az webapp show --resource-group "$RG" --name "$APP" --query defaultHostName -o tsv)"
+          for i in $(seq 1 60); do
+            body="$(curl -s --max-time 10 "https://$HOST/api/health" || true)"
+            if [ "$(echo "$body" | jq -r '.version? // empty' 2>/dev/null)" = "$TAG" ]; then
+              echo "Version $TAG is live at https://$HOST"
+              echo "BuildFree version \`$TAG\` is live at https://$HOST" >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+            sleep 10
+          done
+          echo "Version $TAG didn't come up within 10 minutes. Last answer from /api/health: $body"
+          echo "See the app's Log stream in the Azure portal for why."
+          exit 1

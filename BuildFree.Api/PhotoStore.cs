@@ -1,5 +1,8 @@
 using System.Net;
 using Amazon.Runtime;
+using Azure;
+using Azure.Identity;
+using Azure.Storage.Blobs;
 using Amazon.S3;
 using Amazon.S3.Model;
 
@@ -8,7 +11,9 @@ namespace BuildFree.Api;
 // Where photo files live. The database only keeps details about each photo
 // (who, when, which log); the image itself is saved through this interface.
 // DiskPhotoStore keeps them in a folder; S3PhotoStore keeps them in
-// S3-compatible storage such as Cloudflare R2. Photos:Storage picks one.
+// S3-compatible storage such as Cloudflare R2; AzureBlobPhotoStore keeps them
+// in Azure Blob Storage. Photos:Storage picks one. Job files (Files.cs) use
+// the same store.
 public interface IPhotoStore
 {
     Task SaveAsync(string key, Stream content, CancellationToken ct = default);
@@ -115,4 +120,43 @@ public class S3PhotoStore : IPhotoStore
 
     public async Task DeleteAsync(string key, CancellationToken ct = default) =>
         await _s3.DeleteObjectAsync(_bucket, key, ct);
+}
+
+// Saves photos in Azure Blob Storage. Turned on with Photos:Storage = Azure.
+// On Azure, set Photos:Azure:AccountUrl (https://<account>.blob.core.windows.net)
+// and give the app's managed identity the "Storage Blob Data Contributor" role,
+// so no storage key is kept anywhere (infra/azure/main.bicep does this).
+// Elsewhere, Photos:Azure:ConnectionString works too (the tests use it with
+// Azurite, Microsoft's storage emulator). The container (Photos:Azure:Container,
+// "photos" by default) must already exist.
+public class AzureBlobPhotoStore : IPhotoStore
+{
+    private readonly BlobContainerClient _container;
+
+    public AzureBlobPhotoStore(string? connectionString, string? accountUrl, string container)
+    {
+        _container = !string.IsNullOrWhiteSpace(connectionString)
+            ? new BlobContainerClient(connectionString, container)
+            : new BlobContainerClient(new Uri(accountUrl!.TrimEnd('/') + "/" + container), new DefaultAzureCredential());
+    }
+
+    public async Task SaveAsync(string key, Stream content, CancellationToken ct = default) =>
+        // Like the disk store, never replace an existing file.
+        await _container.GetBlobClient(key).UploadAsync(content, overwrite: false, ct);
+
+    public async Task<Stream?> OpenAsync(string key, CancellationToken ct = default)
+    {
+        try
+        {
+            var response = await _container.GetBlobClient(key).DownloadStreamingAsync(cancellationToken: ct);
+            return response.Value.Content;
+        }
+        catch (RequestFailedException ex) when (ex.Status == (int)HttpStatusCode.NotFound)
+        {
+            return null;
+        }
+    }
+
+    public async Task DeleteAsync(string key, CancellationToken ct = default) =>
+        await _container.GetBlobClient(key).DeleteIfExistsAsync(cancellationToken: ct);
 }

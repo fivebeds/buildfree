@@ -64,7 +64,7 @@ All endpoints except sign up and log in need `Authorization: Bearer <token>`. Ev
 
 | Method | Path | What it does |
 |---|---|---|
-| GET | `/api/health` | No login needed. 200 when the API is up and can reach the database, 503 when it can't (for the host's health check) |
+| GET | `/api/health` | No login needed. 200 when the API is up and can reach the database, 503 when it can't (for the host's health check). Also says which `version` is running: the commit the container image was built from, or `dev` |
 | GET | `/api/settings` | No login needed. `{ email }`: whether BuildFree can send email (the log in screen shows "Forgot password?" when it can) |
 | POST | `/api/auth/signup` | Create a company and its first user, returns a token |
 | POST | `/api/auth/login` | Log in, returns a token |
@@ -354,6 +354,8 @@ The regular checks on every pull request fail if a model changed without a new m
 
 ## Going online
 
+**On Azure (CHCO's setup):** `infra/azure` sets up everything in one go and GitHub deploys every change merged into `main`. Step by step: [docs/azure.md](docs/azure.md). The rest of this section is for any other host.
+
 BuildFree runs online as one Docker container (see `Dockerfile`) plus a PostgreSQL database. The container serves the web app and the API from the same address, listens on port **8080**, and has a health check at `/api/health`. Most hosts that run Docker containers work, for example Render, Railway, Fly.io, DigitalOcean App Platform or Azure Container Apps. The host gives you https.
 
 **1. A database.** Use the host's managed PostgreSQL (version 16 or newer), which also takes daily backups; check that backups are turned on and how long they're kept. Give the API its address in one of two ways:
@@ -375,6 +377,8 @@ The API creates and upgrades the tables itself on startup (see "Database migrati
 
 Other S3-compatible services work too (set `Photos__S3__Region` if they need a region other than `auto`). On a host with a lasting disk you can skip this and mount a volume at `/data` instead; photos are saved in `/data/photos`.
 
+Azure Blob Storage works too (`infra/azure` sets it up): set `Photos__Storage` to `Azure`, `Photos__Azure__Container` to the container's name (`photos` by default; it must exist), and either `Photos__Azure__AccountUrl` (`https://<account>.blob.core.windows.net`, with the app's managed identity given the "Storage Blob Data Contributor" role, so no key is needed) or `Photos__Azure__ConnectionString`. Job files are kept in the same storage as photos.
+
 **3. The other settings.**
 
 | Setting | Value |
@@ -390,4 +394,4 @@ Never commit these to git. Put them in the host's settings or secrets screen.
 
 ## Status
 
-Early. Milestone 1 is feature complete, in English and Spanish, with the phone app, and ready to host. CHCO is waiting on Microsoft's nonprofit grant to host it on Azure. Email (reset links, invites and clock reminders) is built and tested with a test inbox, and switches on with the email settings. Invoices and customers export to QuickBooks Online. After going online: a trial on one real job and a test on a real iPhone and Android phone.
+Early. Milestone 1 is feature complete, in English and Spanish, with the phone app, and ready to host. Microsoft approved CHCO's nonprofit grant; the Azure setup and automatic deploys are ready (see docs/azure.md) for when the Azure credit is active. Email (reset links, invites and clock reminders) is built and tested with a test inbox, and switches on with the email settings. Invoices and customers export to QuickBooks Online. After going online: a trial on one real job and a test on a real iPhone and Android phone.

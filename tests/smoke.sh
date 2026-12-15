@@ -1230,7 +1230,8 @@ call DELETE "/api/schedule/$SCH2" "$A" "" 204
 call GET "/api/projects/$JOB/schedule" "$A" "" 200
 [[ "$(field 'length')" == "1" ]] || { echo "FAIL: schedule item not deleted: $BODY"; exit 1; }
 call POST /api/projects "$A" '{"name":"Next job"}' 201
-[[ "$(field .number)" == "5226" ]] || { echo "FAIL: the next job number should follow the highest one: $BODY"; exit 1; }
+# 5226-5228 went to the jobs imported without a free number of their own (see "Moving data in and out").
+[[ "$(field .number)" == "5229" ]] || { echo "FAIL: the next job number should follow the highest one: $BODY"; exit 1; }
 call DELETE "/api/projects/$(field .id)" "$A" "" 204
 call DELETE "/api/projects/$JOB" "$A" "" 409
 call DELETE "/api/payments/$PAY2" "$A" "" 204

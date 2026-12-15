@@ -46,10 +46,21 @@ builder.Services
 builder.Services.AddAuthorization();
 
 // Job-site photos (see PhotoStore.cs). By default they're files in a folder:
-// Photos:Path, or "photo-uploads" next to the API. Online, use S3-compatible
-// storage such as Cloudflare R2 instead (Photos:Storage = S3), because many
-// hosts wipe their disks on every deploy.
-if (string.Equals(builder.Configuration["Photos:Storage"], "S3", StringComparison.OrdinalIgnoreCase))
+// Photos:Path, or "photo-uploads" next to the API. Online, use Azure Blob
+// Storage (Photos:Storage = Azure) or S3-compatible storage such as Cloudflare
+// R2 (Photos:Storage = S3) instead, because many hosts wipe their disks on
+// every deploy.
+var photoStorage = builder.Configuration["Photos:Storage"];
+if (string.Equals(photoStorage, "Azure", StringComparison.OrdinalIgnoreCase))
+{
+    var blobConnection = builder.Configuration["Photos:Azure:ConnectionString"];
+    var blobAccountUrl = builder.Configuration["Photos:Azure:AccountUrl"];
+    if (string.IsNullOrWhiteSpace(blobConnection) && string.IsNullOrWhiteSpace(blobAccountUrl))
+        throw new InvalidOperationException("Set Photos:Azure:AccountUrl (or Photos:Azure:ConnectionString) to store photos in Azure.");
+    builder.Services.AddSingleton<IPhotoStore>(new AzureBlobPhotoStore(blobConnection, blobAccountUrl,
+        builder.Configuration["Photos:Azure:Container"] is { Length: > 0 } blobContainer ? blobContainer : "photos"));
+}
+else if (string.Equals(photoStorage, "S3", StringComparison.OrdinalIgnoreCase))
 {
     string S3Setting(string name) => builder.Configuration["Photos:S3:" + name] is { Length: > 0 } value
         ? value
@@ -395,10 +406,13 @@ static string StatusName(ProjectStatus s) => s == ProjectStatus.OnHold ? "On hol
 // ---------- Health ----------
 
 // For the hosting provider's health check: 200 when the API is up and can
-// reach the database, 503 when it can't.
+// reach the database, 503 when it can't. It also says which version is
+// running (set when the container image is built), so a deploy can tell when
+// the new one is live.
+var runningVersion = builder.Configuration["BuildFree:Version"] is { Length: > 0 } builtVersion ? builtVersion : "dev";
 app.MapGet("/api/health", async (AppDbContext db) =>
     await db.Database.CanConnectAsync()
-        ? Results.Ok(new { status = "ok" })
+        ? Results.Ok(new { status = "ok", version = runningVersion })
         : Results.Json(new { status = "The database can't be reached." }, statusCode: StatusCodes.Status503ServiceUnavailable));
 
 // What the web app needs to know before anyone logs in. No login needed.

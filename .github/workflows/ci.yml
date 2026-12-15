@@ -1,8 +1,11 @@
-# Runs on every pull request and every push to main. Four checks:
+# Runs on every pull request and every push to main. Five checks:
 #   api       builds the API, starts it against a real PostgreSQL database and
 #             runs tests/smoke.sh against it
 #   photos-s3 the same, with photos kept in S3-compatible storage (Adobe's
 #             S3Mock stands in for Cloudflare R2)
+#   azure     the same, with photos kept in Azure Blob Storage (Microsoft's
+#             Azurite emulator stands in for it), and checks the Azure setup
+#             files in infra/azure
 #   docker    builds the container image a host would run, starts it the way a
 #             host would (production settings, DATABASE_URL, email turned on
 #             with Mailpit as a test inbox) and runs the same checks against it
@@ -152,6 +155,92 @@ jobs:
         run: |
           cat api.log || true
           docker logs s3 || true
+
+  azure:
+    runs-on: ubuntu-latest
+
+    services:
+      db:
+        image: postgres:16
+        env:
+          POSTGRES_USER: buildfree
+          POSTGRES_PASSWORD: buildfree
+          POSTGRES_DB: buildfree
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U buildfree"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    steps:
+      - uses: actions/checkout@v6
+
+      # The Azure setup file must turn into a valid Azure template, and the
+      # setup script must at least be valid bash.
+      - name: Check the Azure setup files
+        run: |
+          az bicep install
+          az bicep build --file infra/azure/main.bicep --stdout > /dev/null
+          bash -n infra/azure/setup.sh
+          echo "The Azure setup files are valid."
+
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Start Azurite (Azure Blob Storage emulator) with a photos container
+        env:
+          AZURE_STORAGE_CONNECTION_STRING: UseDevelopmentStorage=true
+        run: |
+          docker run -d --name azurite -p 10000:10000 mcr.microsoft.com/azure-storage/azurite \
+            azurite-blob --blobHost 0.0.0.0 --skipApiVersionCheck --loose
+          for i in $(seq 1 60); do
+            if curl -s -o /dev/null http://localhost:10000/; then break; fi
+            sleep 1
+          done
+          az storage container create --name photos --only-show-errors -o none
+          [ "$(az storage container exists --name photos --query exists -o tsv)" = "true" ] || { echo "Couldn't create the photos container"; docker logs azurite; exit 1; }
+
+      - name: Build
+        run: dotnet build BuildFree.Api --configuration Release
+
+      - name: Start the API with Azure photo storage
+        env:
+          ASPNETCORE_ENVIRONMENT: Development
+          ASPNETCORE_URLS: http://localhost:5000
+          Photos__Storage: Azure
+          Photos__Azure__ConnectionString: UseDevelopmentStorage=true
+          Photos__Azure__Container: photos
+        run: |
+          nohup dotnet run --project BuildFree.Api --configuration Release --no-build --no-launch-profile > api.log 2>&1 &
+          for i in $(seq 1 60); do
+            if curl -s -o /dev/null http://localhost:5000/api/health; then echo "API is up"; exit 0; fi
+            sleep 1
+          done
+          echo "API did not start:"; cat api.log; exit 1
+
+      - name: Run end-to-end checks
+        run: bash tests/smoke.sh
+
+      # The end-to-end checks upload photos and files, load them back byte for
+      # byte and delete some, so they went through Azure storage. Make sure
+      # nothing went to disk and the files that are kept are in the container.
+      - name: Check photos and files were saved in Azure storage
+        env:
+          AZURE_STORAGE_CONNECTION_STRING: UseDevelopmentStorage=true
+        run: |
+          [ ! -d BuildFree.Api/photo-uploads ] || [ -z "$(ls -A BuildFree.Api/photo-uploads)" ] || { echo "Photos were saved on disk"; exit 1; }
+          n="$(az storage blob list --container-name photos --num-results 1000 --query 'length(@)' -o tsv)"
+          [ "$n" -gt 0 ] || { echo "Nothing was saved in the photos container"; exit 1; }
+          echo "$n photos and files are in Azure storage."
+
+      - name: Show logs if something failed
+        if: failure()
+        run: |
+          cat api.log || true
+          docker logs azurite || true
 
   docker:
     runs-on: ubuntu-latest

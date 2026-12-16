@@ -42,7 +42,9 @@ public static class ClockLocations
         {
             var me = Me(ctx);
             var user = await db.Users.FirstAsync(u => u.Id == me.Id);
-            user.LocationNoticeAt ??= DateTime.UtcNow;
+            // Rounded to the microsecond, as the database keeps it, so every answer shows the same time.
+            var now = DateTime.UtcNow;
+            user.LocationNoticeAt ??= new DateTime(now.Ticks - now.Ticks % 10, DateTimeKind.Utc);
             await db.SaveChangesAsync();
             return Results.Ok(new { locationNoticeAt = user.LocationNoticeAt });
         });

@@ -1000,8 +1000,11 @@ todos.MapDelete("/{id:guid}", async (Guid id, ClaimsPrincipal me, HttpContext ct
 app.MapGet("/api/me", async (HttpContext ctx, AppDbContext db) =>
 {
     var me = Me(ctx);
-    var company = await db.Accounts.Where(a => a.Id == me.AccountId).Select(a => a.Name).FirstOrDefaultAsync();
-    return Results.Ok(new { me.Id, me.Name, me.Email, me.Role, Company = company });
+    var company = await db.Accounts.Where(a => a.Id == me.AccountId).Select(a => new { a.Name, a.ClockLocation }).FirstOrDefaultAsync();
+    // ClockLocation: whether the company records location at clock in and out;
+    // LocationNoticeAt: when this person accepted the notice about it.
+    return Results.Ok(new { me.Id, me.Name, me.Email, me.Role, Company = company?.Name,
+        ClockLocation = company?.ClockLocation ?? false, me.LocationNoticeAt });
 }).RequireAuthorization();
 
 var team = app.MapGroup("/api/team").RequireAuthorization();
@@ -1239,5 +1242,6 @@ app.MapQuickBooks();
 app.MapPortal();
 app.MapJobFiles();
 app.MapDataMove();
+app.MapClockLocations();
 
 app.Run();

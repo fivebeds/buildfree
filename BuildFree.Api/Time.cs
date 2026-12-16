@@ -43,7 +43,9 @@ public static class TimeClock
             if (When(r.At, out var at) is IResult badTime) return badTime;
             if (r.At is not null && await LastClockOut(db, me) is DateTime last && at < last)
                 return Bad("That's before your last clock-out. Ask the office to fix your time instead.");
+            if (ClockLocations.Check(r.Location) is IResult badPlace) return badPlace;
             var entry = Start(me, job!, at, r.Notes);
+            if (await ClockLocations.IsOn(db, me.AccountId)) ClockLocations.Record(entry, true, r.Location, job);
             db.TimeEntries.Add(entry);
             Feed.Add(db, me, "time", "clocked in", job, officeOnly: true);
             return await SaveClock(db, () => Results.Ok(entry));
@@ -58,9 +60,12 @@ public static class TimeClock
             if (r.At is not null && at <= open.ClockIn) return Bad("Clock out has to be after clock in.");
             if (CheckBreak(r.BreakMinutes, open.ClockIn, at) is IResult badBreak) return badBreak;
             if (Clean(r.Notes) is { Length: > MaxNotes }) return Bad("Notes are too long.");
+            if (ClockLocations.Check(r.Location) is IResult badPlace) return badPlace;
             open.ClockOut = at;
             open.BreakMinutes = r.BreakMinutes ?? 0;
             if (Clean(r.Notes) is string notes) open.Notes = notes;
+            if (await ClockLocations.IsOn(db, me.AccountId))
+                ClockLocations.Record(open, false, r.Location, await JobOf(db, open));
             open.UpdatedAt = DateTime.UtcNow;
             await Feed.Add(db, me, "time", $"clocked out ({Duration(open.Minutes ?? 0)})", open.ProjectId ?? Guid.Empty, officeOnly: true);
             await db.SaveChangesAsync();
@@ -80,15 +85,20 @@ public static class TimeClock
             if (r.At is not null && now <= open.ClockIn) return Bad("Switching has to be after you clocked in.");
             if (CheckBreak(r.BreakMinutes, open.ClockIn, now) is IResult badBreak) return badBreak;
             if (Clean(r.Notes) is { Length: > MaxNotes }) return Bad("Notes are too long.");
+            if (ClockLocations.Check(r.Location) is IResult badPlace) return badPlace;
+            var located = await ClockLocations.IsOn(db, me.AccountId);
 
             // Two saves in one transaction: the old entry has to be closed
             // before the new one opens, or the one-open-entry rule refuses it.
+            // The same spot counts as leaving one job and starting the other.
             await using var tx = await db.Database.BeginTransactionAsync();
             open.ClockOut = now;
             open.BreakMinutes = r.BreakMinutes ?? 0;
             open.UpdatedAt = DateTime.UtcNow;
+            if (located) ClockLocations.Record(open, false, r.Location, await JobOf(db, open));
             await db.SaveChangesAsync();
             var entry = Start(me, job, now, r.Notes);
+            if (located) ClockLocations.Record(entry, true, r.Location, job);
             db.TimeEntries.Add(entry);
             Feed.Add(db, me, "time", $"switched to this job from {open.JobName}", job, officeOnly: true);
             try { await db.SaveChangesAsync(); }
@@ -128,7 +138,8 @@ public static class TimeClock
             if (!Range(from, to, out var start, out var end, out var rangeError)) return Bad(rangeError);
             var list = await Query(db, me, start, end, userId, projectId).ToListAsync();
             var csv = new StringBuilder();
-            Row(csv, "Date", "Person", "Job number", "Job", "Clock in", "Clock out", "Break (min)", "Hours", "Approved", "Notes");
+            Row(csv, "Date", "Person", "Job number", "Job", "Clock in", "Clock out", "Break (min)", "Hours", "Approved", "Notes",
+                "Clock-in location", "Clock-out location");
             var jobNumbers = await db.Projects.Where(p => p.AccountId == me.AccountId)
                 .ToDictionaryAsync(p => p.Id, p => p.Number);
             foreach (var e in list)
@@ -137,7 +148,9 @@ public static class TimeClock
                 Row(csv, e.Day.ToString("yyyy-MM-dd", US), e.UserName, number, e.JobName,
                     Clock.ToPacific(e.ClockIn).ToString("yyyy-MM-dd HH:mm", US),
                     e.ClockOut is DateTime o ? Clock.ToPacific(o).ToString("yyyy-MM-dd HH:mm", US) : "still on the clock",
-                    e.BreakMinutes.ToString(US), e.Minutes is int m ? Hours(m) : "", e.Approved ? "Yes" : "No", e.Notes ?? "");
+                    e.BreakMinutes.ToString(US), e.Minutes is int m ? Hours(m) : "", e.Approved ? "Yes" : "No", e.Notes ?? "",
+                    ClockLocations.Describe(e.InLatitude, e.InLongitude, e.InDistance, e.InLocationMissing),
+                    ClockLocations.Describe(e.OutLatitude, e.OutLongitude, e.OutDistance, e.OutLocationMissing));
             }
             csv.AppendLine();
             Row(csv, "Person", "Total hours", "Regular", "Overtime", "Double time", "Approved hours");
@@ -275,6 +288,10 @@ public static class TimeClock
         at = t < now ? t : now;
         return null;
     }
+
+    // The job a time entry is on, for its site pin (null if it was deleted).
+    static Task<Project?> JobOf(AppDbContext db, TimeEntry entry) =>
+        db.Projects.FirstOrDefaultAsync(p => p.Id == entry.ProjectId && p.AccountId == entry.AccountId);
 
     static Task<DateTime?> LastClockOut(AppDbContext db, User me) =>
         db.TimeEntries.Where(e => e.AccountId == me.AccountId && e.UserId == me.Id && e.ClockOut != null)

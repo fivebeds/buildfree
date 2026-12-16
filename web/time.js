@@ -28,9 +28,9 @@ function tcTicker(iso) {
 function clockCard(job) {
   const err = h("p", { class: "err", role: "alert" });
   const act = (fn) => async (e) => {
-    const btn = e.currentTarget; btn.disabled = true; err.textContent = "";
-    try { await fn(); await refresh(); }
-    catch (ex) { err.textContent = ex.message; btn.disabled = false; }
+    const btn = e.currentTarget, label = btn.textContent; btn.disabled = true; err.textContent = "";
+    try { await fn(btn); await refresh(); }
+    catch (ex) { err.textContent = ex.message; btn.disabled = false; btn.textContent = label; }
   };
   const open = clockEntry;
   if (open) {
@@ -50,14 +50,14 @@ function clockCard(job) {
       h("div", { class: "quick" },
         h("button", { class: "btn", type: "button", onclick: () => clockOutDialog(open) }, "Clock out"),
         elsewhere
-          ? h("button", { class: "btn ghost", type: "button", onclick: act(() => api("/api/time/switch", "POST", { projectId: job.id })) }, "Switch to this job")
+          ? h("button", { class: "btn ghost", type: "button", onclick: act(async (btn) => api("/api/time/switch", "POST", { projectId: job.id, location: await tcWhere(btn) })) }, "Switch to this job")
           : !job && tcOpenJobs().length > 1 && h("button", { class: "btn ghost", type: "button", onclick: () => switchDialog(open) }, "Switch job")),
       err);
   }
   if (job) {
     return h("div", { class: "panel clock" },
       h("div", { class: "panelhead" }, h("h2", {}, "Time clock"),
-        h("button", { class: "btn sm", type: "button", onclick: act(() => api("/api/time/clock-in", "POST", { projectId: job.id })) }, "Clock in here")),
+        h("button", { class: "btn sm", type: "button", onclick: act(async (btn) => api("/api/time/clock-in", "POST", { projectId: job.id, location: await tcWhere(btn) })) }, "Clock in here")),
       err);
   }
   const jobs = tcOpenJobs();
@@ -66,7 +66,7 @@ function clockCard(job) {
   return h("div", { class: "panel clock" },
     h("h2", {}, "Time clock"),
     h("div", { class: "inline wrap-sm" }, pick,
-      h("button", { class: "btn", type: "button", onclick: act(() => api("/api/time/clock-in", "POST", { projectId: pick.value })) }, "Clock in")),
+      h("button", { class: "btn", type: "button", onclick: act(async (btn) => api("/api/time/clock-in", "POST", { projectId: pick.value, location: await tcWhere(btn) })) }, "Clock in")),
     err);
 }
 
@@ -76,7 +76,8 @@ function clockOutDialog(open) {
     h("p", { class: "sub", style: "margin:0" }, open.jobName + " · since " + tcWhen(open.clockIn) + " · " + tcDur(worked)),
     h("label", {}, "Unpaid break (minutes)", h("input", { name: "breakMinutes", type: "number", min: 0, max: worked, step: 1, value: worked >= 360 ? 30 : 0, inputmode: "numeric" })),
     h("label", {}, "Notes", h("textarea", { name: "notes", rows: 2, maxlength: 1000, placeholder: "Optional" }))
-  ], "Clock out", (f) => api("/api/time/clock-out", "POST", { breakMinutes: f.breakMinutes ? +f.breakMinutes : 0, notes: f.notes || null }));
+  ], "Clock out", async (f) => api("/api/time/clock-out", "POST", { breakMinutes: f.breakMinutes ? +f.breakMinutes : 0, notes: f.notes || null,
+    location: await tcWhere(document.querySelector("dialog[open] button[type=submit]")) }));
 }
 
 function switchDialog(open) {
@@ -85,7 +86,8 @@ function switchDialog(open) {
     h("p", { class: "sub", style: "margin:0" }, "Clocks you out of " + open.jobName + " and into the job you pick, starting now."),
     h("label", {}, "Job", h("select", { name: "projectId" }, jobs.map(p => h("option", { value: p.id }, jobLabel(p))))),
     h("label", {}, "Unpaid break on " + open.jobName + " (minutes)", h("input", { name: "breakMinutes", type: "number", min: 0, step: 1, value: 0, inputmode: "numeric" }))
-  ], "Switch", (f) => api("/api/time/switch", "POST", { projectId: f.projectId, breakMinutes: f.breakMinutes ? +f.breakMinutes : 0 }));
+  ], "Switch", async (f) => api("/api/time/switch", "POST", { projectId: f.projectId, breakMinutes: f.breakMinutes ? +f.breakMinutes : 0,
+    location: await tcWhere(document.querySelector("dialog[open] button[type=submit]")) }));
 }
 
 /* ---------- The Time page ---------- */
@@ -146,8 +148,9 @@ function onTheClockPanel(now) {
   return h("div", { class: "panel" },
     h("h2", {}, "On the clock now (" + now.length + ")"),
     now.map(e => h("div", { class: "tcnow" }, avatar(e.userName),
-      h("div", {}, h("b", {}, e.userName, tcSince(e.clockIn) >= 720 ? h("span", { class: "pill warn", title: "They may have forgotten to clock out" }, "Over 12 h") : null),
-        h("div", { class: "sub" }, e.jobName + " · since " + tcWhen(e.clockIn))),
+      h("div", {}, h("b", {}, e.userName, tcSince(e.clockIn) >= 720 ? h("span", { class: "pill warn", title: "They may have forgotten to clock out" }, "Over 12 h") : null,
+          locFar(e.inDistance, e.inAccuracy) ? h("span", { class: "pill warn", title: "Clocked in " + locDistance(e.inDistance) + " from the job" }, "Not at the job") : null),
+        h("div", { class: "sub" }, e.jobName + " · since " + tcWhen(e.clockIn)), tcPlace(e)),
       h("span", { class: "mono" }, tcTicker(e.clockIn)))));
 }
 
@@ -211,6 +214,7 @@ function peoplePanels(data, reload) {
                   e.approved ? h("span", { class: "pill ok", title: "Approved by " + e.approvedBy }, "Approved") : null,
                   long ? h("span", { class: "late" }, e.clockOut ? " · Over 12 h, check it" : " · Still on the clock after 12 h. Did they forget to clock out?") : null,
                   e.editedBy ? h("span", { title: "Added or changed by " + e.editedBy }, " · edited") : null),
+                tcPlace(e),
                 e.notes ? h("div", { class: "sub", style: "white-space:pre-wrap" }, e.notes) : null),
               office && !e.approved ? h("div", { class: "tools" },
                 h("button", { class: "link", type: "button", onclick: () => timeEntryDialog(e) }, "Edit"),

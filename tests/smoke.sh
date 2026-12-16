@@ -693,6 +693,67 @@ call POST /api/time/clock-out "$A" '{}' 200
 call GET /api/time/now "$A" "" 200
 [[ "$(echo "$BODY" | jq --arg a "$AID" '[.[] | select(.userId == $a)] | length')" == "0" ]] || { echo "FAIL: Ana should be off the clock: $BODY"; exit 1; }
 
+echo "-- Location at clock in and out"
+NEAR='{"latitude":32.677,"longitude":-117.1009,"accuracy":8.4}'      # about 33 m from the Fence repair pin
+FAR='{"latitude":32.7157,"longitude":-117.1611,"accuracy":20}'      # downtown, about 7 km away
+# Off by default: a location sent anyway is thrown away.
+call GET /api/me "$A" "" 200
+[[ "$(field .clockLocation)" == "false" && "$(field .locationNoticeAt)" == "null" ]] || { echo "FAIL: location should be off by default: $BODY"; exit 1; }
+call POST /api/time/clock-in "$A" "{\"projectId\":\"$FENCE\",\"location\":$NEAR}" 200
+[[ "$(field .inLatitude)" == "null" && "$(field .inLocationMissing)" == "null" ]] || { echo "FAIL: location was saved while it's off: $BODY"; exit 1; }
+call POST /api/time/clock-out "$A" "{\"location\":$NEAR}" 200
+[[ "$(field .outLatitude)" == "null" ]] || { echo "FAIL: location was saved while it's off: $BODY"; exit 1; }
+# Only the owner turns it on.
+call PUT /api/clock-location "$O" '{"on":true}' 403
+call PUT /api/clock-location "$F" '{"on":true}' 403
+call PUT /api/clock-location "$A" '{"on":true}' 200
+[[ "$(field .clockLocation)" == "true" ]] || { echo "FAIL: location didn't turn on: $BODY"; exit 1; }
+call GET /api/me "$F" "" 200
+[[ "$(field .clockLocation)" == "true" && "$(field .locationNoticeAt)" == "null" ]] || { echo "FAIL: crew should see location is on: $BODY"; exit 1; }
+call POST /api/me/location-notice "$F" "" 200
+NOTICED="$(field .locationNoticeAt)"
+[[ "$NOTICED" != "null" ]] || { echo "FAIL: the notice wasn't recorded: $BODY"; exit 1; }
+call POST /api/me/location-notice "$F" "" 200
+[[ "$(field .locationNoticeAt)" == "$NOTICED" ]] || { echo "FAIL: accepting the notice again should keep the first time: $BODY"; exit 1; }
+# The job site pin: owner and office only, checked.
+call PUT "/api/projects/$FENCE/site" "$F" '{"latitude":32.6767,"longitude":-117.1009}' 404
+call PUT "/api/projects/$JOB/site" "$F" '{"latitude":32.6767,"longitude":-117.1009}' 403
+call PUT "/api/projects/$FENCE/site" "$B" '{"latitude":32.6767,"longitude":-117.1009}' 404
+call PUT "/api/projects/$FENCE/site" "$O" '{"latitude":95,"longitude":0}' 400
+call PUT "/api/projects/$FENCE/site" "$O" '{"latitude":32.6767}' 400
+call PUT "/api/projects/$FENCE/site" "$O" '{"latitude":32.6767,"longitude":-117.1009}' 200
+[[ "$(field '[.siteLatitude, .siteLongitude] == [32.6767, -117.1009]')" == "true" ]] || { echo "FAIL: job site pin not saved: $BODY"; exit 1; }
+# Bad locations are refused.
+call POST /api/time/clock-in "$A" "{\"projectId\":\"$FENCE\",\"location\":{\"latitude\":91,\"longitude\":0}}" 400
+call POST /api/time/clock-in "$A" "{\"projectId\":\"$FENCE\",\"location\":{\"latitude\":32.6}}" 400
+call POST /api/time/clock-in "$A" "{\"projectId\":\"$FENCE\",\"location\":{\"missing\":\"asleep\"}}" 400
+# Clock in near the job, switch to another job from far away, clock out with location turned down.
+call POST /api/time/clock-in "$A" "{\"projectId\":\"$FENCE\",\"location\":$NEAR}" 200
+LT1="$(field .id)"
+[[ "$(field '[.inLatitude, .inLongitude, .inAccuracy, .inDistance] == [32.677, -117.1009, 8, 33]')" == "true" ]] || { echo "FAIL: clock-in location wrong: $BODY"; exit 1; }
+call POST /api/time/switch "$A" "{\"projectId\":\"$JOB\",\"location\":$FAR}" 200
+LT2="$(field .id)"
+[[ "$(field '[.inLatitude, .inDistance] == [32.7157, null]')" == "true" ]] || { echo "FAIL: a job without a pin should have no distance: $BODY"; exit 1; }
+call POST /api/time/clock-out "$A" '{"location":{"missing":"denied"}}' 200
+[[ "$(field '[.outLatitude, .outLocationMissing] == [null, "denied"]')" == "true" ]] || { echo "FAIL: a turned-down location should say so: $BODY"; exit 1; }
+call GET "/api/time?userId=$AID" "$O" "" 200
+[[ "$(echo "$BODY" | jq --arg a "$LT1" '.entries[] | select(.id == $a) | .outDistance > 6000 and .outDistance < 8000 and .outLatitude == 32.7157')" == "true" ]] || { echo "FAIL: switching should record leaving the first job from far away: $BODY"; exit 1; }
+getfile "/api/time/export?userId=$AID" "$O" 200
+grep -q "Notes,Clock-in location,Clock-out location" /tmp/smoke_file && grep -q "32.677000, -117.100900 (33 m from the job)" /tmp/smoke_file \
+  && grep -q "No location (denied)" /tmp/smoke_file || { echo "FAIL: timesheet download should have the locations:"; cat /tmp/smoke_file; exit 1; }
+PASS=$((PASS + 1)); echo "ok   location at clock in and out, distance from the job, in the timesheet download"
+# Turned off again, locations are thrown away again.
+call PUT /api/clock-location "$A" '{"on":false}' 200
+call POST /api/time/clock-in "$A" "{\"projectId\":\"$FENCE\",\"location\":$NEAR}" 200
+[[ "$(field .inLatitude)" == "null" ]] || { echo "FAIL: location was saved after it was turned off: $BODY"; exit 1; }
+call POST /api/time/clock-out "$A" '{}' 200
+call PUT "/api/projects/$FENCE/site" "$O" '{}' 200
+[[ "$(field .siteLatitude)" == "null" ]] || { echo "FAIL: job site pin not removed: $BODY"; exit 1; }
+call GET "/api/activity?limit=20" "$A" "" 200
+for t in "turned on location at clock in and out" "set the job site pin" "turned off location at clock in and out" "removed the job site pin"; do
+  [[ "$(echo "$BODY" | jq -r --arg t "$t" 'map(.text) | index($t) != null')" == "true" ]] || { echo "FAIL: activity is missing: $t"; exit 1; }
+done
+
 echo "== Job photos and folders"
 # upload_to PATH TOKEN EXPECTED_STATUS FOLDER FILE... : a job photo upload into a folder
 upload_to() {

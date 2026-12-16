@@ -247,10 +247,30 @@ await step('Luis', 'Joins in Spanish', async () => {
   check('Luis', 'Joins on an Android phone and the app is in Spanish', /trabajos/i.test(tabs) && /Horas/.test(tabs), `tabs: ${tabs.replace(/\s+/g, ' ')}`)
 }, L)
 
+// Ana turns on location at clock in and out and pins the job site. Luis's
+// phone is about 45 m from the pin and lets the app use its location.
+await step('Ana', 'Turns on location at clock in and out', async () => {
+  await api(A, 'PUT', '/api/clock-location', { on: true })
+  await api(A, 'PUT', `/api/projects/${job.id}/site`, { latitude: 32.6781, longitude: -117.0992 })
+  await luis.context.grantPermissions(['geolocation'])
+  await luis.context.setGeolocation({ latitude: 32.6785, longitude: -117.0992, accuracy: 10 })
+  await L.reload()
+  await L.locator('.jobbtn', { hasText: 'Kitchen remodel' }).first().waitFor({ timeout: 15000 })
+  check('Ana', 'Turns on location at clock in and out and pins the job site', true)
+})
+
 await step('Luis', 'Clocks in and checks off a to-do', async () => {
   await L.locator('.jobbtn', { hasText: 'Kitchen remodel' }).first().click()
   await L.getByRole('button', { name: 'Marcar entrada aquí' }).click()
+  // The first time, the notice about location, in Spanish.
+  const notice = L.locator('dialog[open]', { hasText: 'Tu ubicación al marcar entrada y salida' })
+  await notice.waitFor({ timeout: 10000 })
+  await shot(L, 'luis-location-notice-es')
+  await notice.getByRole('button', { name: 'De acuerdo, continuar' }).click()
   await L.getByRole('button', { name: 'Marcar salida' }).first().waitFor()
+  const mine = (await api(laura.token, 'GET', '/api/time/now')).find((e) => e.userName === 'Luis Crew')
+  check('Luis', 'Sees the location notice in Spanish, accepts it, and clocks in at the job (about 45 m from the pin)',
+    mine && mine.inLatitude != null && mine.inDistance > 20 && mine.inDistance < 80, mine ? `${mine.inDistance} m from the pin` : 'not on the clock')
   await L.locator('label', { hasText: 'Pick up tile from supplier' }).locator('input[type=checkbox]').check()
   await L.waitForTimeout(1500)
   const now = await api(laura.token, 'GET', '/api/time/now')
@@ -260,6 +280,10 @@ await step('Luis', 'Clocks in and checks off a to-do', async () => {
   await L.getByRole('button', { name: 'Marcar salida' }).first().click()
   await L.locator('dialog[open] button[type=submit]').click()
   await L.waitForTimeout(1500)
+  const week = await api(laura.token, 'GET', '/api/time')
+  const shift = week.entries.find((e) => e.userName === 'Luis Crew' && e.clockOut)
+  check('Luis', 'Clocks out with his location too, without seeing the notice again', shift && shift.outLatitude != null && shift.outDistance < 80,
+    shift ? `out ${shift.outDistance} m from the pin` : 'no shift')
 }, L)
 
 await step('Luis', 'Forgets his password and resets it from the email', async () => {
@@ -306,6 +330,10 @@ await step('Laura', 'Logs in and approves the crew’s time', async () => {
   await O.locator('.tabs').first().getByRole('button', { name: 'Time' }).click()
   await O.getByRole('button', { name: 'Approve', exact: true }).first().waitFor()
   await shot(O, 'laura-timesheet')
+  const places = await O.locator('.tcplace').allInnerTexts()
+  check('Laura', 'Sees where Luis clocked in and out (at the job, linked to a map)',
+    places.some((t) => /In: at the job/.test(t) && /Out: at the job/.test(t)) && await O.locator('.tcplace a[href*="google.com/maps"]').count() >= 2,
+    places.join(' | ') || 'no locations shown')
   // exact: "Unapprove" also contains "approve"
   for (let i = 0; i < 3 && await O.getByRole('button', { name: 'Approve', exact: true }).count(); i++) {
     await O.getByRole('button', { name: 'Approve', exact: true }).first().click()
@@ -315,7 +343,7 @@ await step('Laura', 'Logs in and approves the crew’s time', async () => {
   const approved = week.entries.filter((e) => e.approved).length
   check('Laura', 'Logs in on a computer and approves the week’s time', approved === week.entries.length && approved >= 2, `${approved} of ${week.entries.length} shifts approved`)
   const csv = await fetch(BASE + '/api/time/export', { headers: { Authorization: 'Bearer ' + laura.token } }).then((r) => r.text())
-  check('Laura', 'Downloads the payroll spreadsheet', /José Foreman/.test(csv) && /Luis Crew/.test(csv))
+  check('Laura', 'Downloads the payroll spreadsheet, with clock-in locations', /José Foreman/.test(csv) && /Luis Crew/.test(csv) && /m from the job\)/.test(csv))
   await O.locator('.tabs').first().getByRole('button', { name: 'Clients' }).click()
   const [qb] = await Promise.all([O.waitForEvent('download'), O.getByRole('button', { name: 'Customers', exact: true }).click()])
   const qbText = await readFile(await qb.path(), 'utf8')

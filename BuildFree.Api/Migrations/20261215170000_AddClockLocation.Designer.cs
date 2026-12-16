@@ -32,6 +32,9 @@ namespace BuildFree.Api.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
+                    b.Property<bool>("ClockLocation")
+                        .HasColumnType("boolean");
+
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
 
@@ -641,6 +644,12 @@ namespace BuildFree.Api.Migrations
                     b.Property<int?>("Number")
                         .HasColumnType("integer");
 
+                    b.Property<double?>("SiteLatitude")
+                        .HasColumnType("double precision");
+
+                    b.Property<double?>("SiteLongitude")
+                        .HasColumnType("double precision");
+
                     b.Property<DateOnly?>("StartDate")
                         .HasColumnType("date");
 
@@ -738,12 +747,42 @@ namespace BuildFree.Api.Migrations
                     b.Property<string>("EditedBy")
                         .HasColumnType("text");
 
+                    b.Property<int?>("InAccuracy")
+                        .HasColumnType("integer");
+
+                    b.Property<int?>("InDistance")
+                        .HasColumnType("integer");
+
+                    b.Property<double?>("InLatitude")
+                        .HasColumnType("double precision");
+
+                    b.Property<string>("InLocationMissing")
+                        .HasColumnType("text");
+
+                    b.Property<double?>("InLongitude")
+                        .HasColumnType("double precision");
+
                     b.Property<string>("JobName")
                         .IsRequired()
                         .HasColumnType("text");
 
                     b.Property<string>("Notes")
                         .HasColumnType("text");
+
+                    b.Property<int?>("OutAccuracy")
+                        .HasColumnType("integer");
+
+                    b.Property<int?>("OutDistance")
+                        .HasColumnType("integer");
+
+                    b.Property<double?>("OutLatitude")
+                        .HasColumnType("double precision");
+
+                    b.Property<string>("OutLocationMissing")
+                        .HasColumnType("text");
+
+                    b.Property<double?>("OutLongitude")
+                        .HasColumnType("double precision");
 
                     b.Property<Guid?>("ProjectId")
                         .HasColumnType("uuid");
@@ -824,6 +863,9 @@ namespace BuildFree.Api.Migrations
                     b.Property<string>("Email")
                         .IsRequired()
                         .HasColumnType("text");
+
+                    b.Property<DateTime?>("LocationNoticeAt")
+                        .HasColumnType("timestamp with time zone");
 
                     b.Property<string>("Name")
                         .IsRequired()

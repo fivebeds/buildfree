@@ -1148,6 +1148,7 @@
             thumbs(byLog(l.id), ordered))) : h("p", { class: "sub" }, "No logs yet.")),
         h("div", { class: "stack", style: "gap:20px" },
           schedulePanel(p),
+          canManage() && me.clockLocation ? sitePanel(p) : null,
           canManage() ? estimatesPanel(p) : null,
           canManage() ? changeOrdersPanel(p) : null,
           canManage() ? invoicesPanel(p) : null,
@@ -1222,6 +1223,7 @@
             } }, "New link"),
             h("button", { class: "link danger", onclick: () => confirmDelete("Cancel the invite for " + i.name + "? Their link stops working.", "/api/team/invites/" + i.id) }, "Cancel")]))))) : null,
       workCalendarPanel(),
+      clockLocationPanel(),
       h("div", { class: "group" },
         h("h2", {}, "What each role can do"),
         h("ul", { class: "roles" }, ROLES.map(r => h("li", {}, h("b", {}, r.label + ": "), r.about)))));
@@ -1418,6 +1420,7 @@
 <script src="summary.js"></script>
 <script src="files.js"></script>
 <script src="datamove.js"></script>
+<script src="location.js"></script>
 <script src="portal-admin.js"></script>
 </body>
 </html>

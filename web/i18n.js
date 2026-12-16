@@ -176,6 +176,37 @@
     "Switch": "Cambiar", "No time for this person this week.": "Esta persona no tiene horas esta semana.", "No time this week.": "No hay horas esta semana.",
     "You have no time this week.": "No tienes horas esta semana.", "Show time for": "Ver horas de", "Download": "Descargar", "Add time": "Agregar horas",
     "Totals": "Totales", "Your totals": "Tus totales", "Person": "Persona", "Regular": "Normales", "Overtime": "Extra", "Double": "Dobles",
+    // Location at clock in and out (location.js)
+    "Finding your location…": "Buscando tu ubicación…", "Your location at clock in and out": "Tu ubicación al marcar entrada y salida",
+    "Only at that moment. Your location is never tracked during the day.": "Solo en ese momento. Tu ubicación nunca se sigue durante el día.",
+    "The office sees it with your time, to check you were at the job.": "La oficina la ve con tus horas, para confirmar que estabas en el trabajo.",
+    "Your phone will ask to share your location. If you say no, you can still clock in; the office sees “No location”.":
+      "Tu teléfono te pedirá compartir tu ubicación. Si dices que no, puedes marcar entrada de todos modos; la oficina verá “Sin ubicación”.",
+    "Clock in without location": "Marcar sin ubicación", "OK, continue": "De acuerdo, continuar",
+    "Not at the job": "No está en el trabajo", "They said no to sharing their location": "Dijo que no a compartir su ubicación",
+    "Their phone couldn’t find its location": "Su teléfono no pudo encontrar su ubicación",
+    "Job site pin": "Ubicación del trabajo", "See it on a map": "Verla en el mapa",
+    "Clock-ins more than a quarter mile from the pin are flagged on the timesheet.": "Las entradas a más de 400 metros de la ubicación se marcan en la hoja de horas.",
+    "Set where the job is, so the timesheet can show whether people clocked in at the job.": "Marca dónde está el trabajo, para que la hoja de horas muestre si la gente marcó entrada en el trabajo.",
+    "Move it to where I am": "Moverla a donde estoy", "I’m at the job: use my location": "Estoy en el trabajo: usar mi ubicación",
+    "Use the last clock-in here": "Usar la última entrada aquí", "Enter it": "Escribirla", "Save": "Guardar",
+    "Your browser isn’t allowed to share your location. Allow it in the browser’s settings, or enter the spot instead.":
+      "Tu navegador no tiene permiso para compartir tu ubicación. Permítelo en la configuración del navegador, o escribe el lugar.",
+    "Your phone couldn’t find its location. Try again outside, or enter the spot instead.": "Tu teléfono no pudo encontrar su ubicación. Inténtalo afuera, o escribe el lugar.",
+    "Nobody has clocked in here with a location in the last 2 months.": "Nadie ha marcado entrada aquí con ubicación en los últimos 2 meses.",
+    "Enter the job site": "Escribe la ubicación del trabajo",
+    "Paste a Google Maps link to the spot, or its latitude and longitude, like 32.6767, -117.1009. In Google Maps, press and hold the spot to see them.":
+      "Pega un enlace de Google Maps al lugar, o su latitud y longitud, como 32.6767, -117.1009. En Google Maps, mantén presionado el lugar para verlas.",
+    "Link or latitude, longitude": "Enlace o latitud, longitud",
+    "That doesn’t look like a Google Maps link or a latitude and longitude.": "Eso no parece un enlace de Google Maps ni una latitud y longitud.",
+    "Location at clock in and out": "Ubicación al marcar entrada y salida",
+    "Record where phones are when people clock in, clock out or switch jobs": "Guardar dónde están los teléfonos cuando la gente marca entrada, salida o cambia de trabajo",
+    "Only at that moment, never during the day. Each person sees a notice the first time and can still clock in if they say no. The timesheet shows each spot and flags clock-ins more than a quarter mile from the job site pin (set on each job). In California, tell your crew in writing that you do this; have your lawyer check the wording.":
+      "Solo en ese momento, nunca durante el día. Cada persona ve un aviso la primera vez y puede marcar entrada aunque diga que no. La hoja de horas muestra cada lugar y marca las entradas a más de 400 metros de la ubicación del trabajo (se pone en cada trabajo). En California, avísale a tu equipo por escrito que hacen esto; que su abogado revise el texto.",
+    "Only the owner can change this.": "Solo el dueño puede cambiar esto.",
+    "That location isn't valid.": "Esa ubicación no es válida.", "Only the owner can turn location on or off.": "Solo el dueño puede activar o desactivar la ubicación.",
+    "turned on location at clock in and out": "activó la ubicación al marcar entrada y salida", "turned off location at clock in and out": "desactivó la ubicación al marcar entrada y salida",
+    "set the job site pin": "marcó la ubicación del trabajo", "removed the job site pin": "quitó la ubicación del trabajo",
     // Moving data in and out (datamove.js)
     "Move your data": "Mueve tus datos", "Import jobs": "Importar trabajos", "Import clients": "Importar clientes",
     "Import": "Importar", "Importing…": "Importando…", "Checking…": "Revisando…", "(none)": "(ninguna)",
@@ -432,6 +463,15 @@
     [/^Uploading (\d+) of (\d+)…$/, (m) => "Subiendo " + m[1] + " de " + m[2] + "…"],
     [/^Folder: (.+)$/, (m) => "Carpeta: " + m[1]],
     [/^A job can hold up to (\d+) photos\.$/, (m) => "Un trabajo puede tener hasta " + m[1] + " fotos."],
+    // Location at clock in and out (location.js)
+    [/^(.+) records where your phone is when you clock in, clock out or switch jobs\.$/, (m) => (m[1] === "Your company" ? "Tu empresa" : m[1]) + " guarda dónde está tu teléfono cuando marcas entrada, salida o cambias de trabajo."],
+    [/^(In|Out): see map$/, (m) => (m[1] === "In" ? "Entrada" : "Salida") + ": ver mapa"],
+    [/^(In|Out): at the job$/, (m) => (m[1] === "In" ? "Entrada" : "Salida") + ": en el trabajo"],
+    [/^(In|Out): (.+) from the job$/, (m) => (m[1] === "In" ? "Entrada" : "Salida") + ": a " + m[2] + " del trabajo"],
+    [/^(In|Out): no location$/, (m) => (m[1] === "In" ? "Entrada" : "Salida") + ": sin ubicación"],
+    [/^Clocked in (.+) from the job$/, (m) => "Marcó entrada a " + m[1] + " del trabajo"],
+    [/^Accurate to about (.+)$/, (m) => "Precisión de unos " + m[1]],
+    [/^Your location is only accurate to about (.+)\. Try again outside, or enter the spot instead\.$/, (m) => "Tu ubicación solo tiene una precisión de unos " + m[1] + ". Inténtalo afuera, o escribe el lugar."],
     // Moving data in and out (datamove.js)
     [/^Import (\d+) jobs?$/, (m) => "Importar " + plural(m[1], "trabajo", "trabajos")],
     [/^Import (\d+) clients?$/, (m) => "Importar " + plural(m[1], "cliente", "clientes")],

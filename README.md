@@ -79,12 +79,15 @@ All endpoints except sign up and log in need `Authorization: Bearer <token>`. Ev
 | POST | `/api/schedule/{id}/toggle` | Mark a schedule item done or not done (anyone on the team) |
 | GET | `/api/schedule` | The agenda across all jobs: items between `from` and `to` (up to 62 days; this week Monday to Sunday by default), optionally for one `userId`, plus the workdays and days off in that range |
 | GET | `/api/time/current` | `{ entry }`: your time clock entry while you're on the clock, or null |
-| POST | `/api/time/clock-in` | Clock in to a job (`projectId`, optional `notes`). 409 if you're already on the clock |
-| POST | `/api/time/clock-out` | Clock out, with optional `breakMinutes` (unpaid) and `notes` |
+| POST | `/api/time/clock-in` | Clock in to a job (`projectId`, optional `notes`, and `location`, see "Location at clock in and out"). 409 if you're already on the clock |
+| POST | `/api/time/clock-out` | Clock out, with optional `breakMinutes` (unpaid), `notes` and `location` |
 | POST | `/api/time/switch` | Clock out of the current job and into `projectId` at the same moment (optional `breakMinutes` for the job being left) |
 | GET | `/api/time` | Time between `from` and `to` (up to 62 days; this week Monday to Sunday by default), optionally for one `userId` or `projectId`, with each person's totals (regular, overtime, double time, approved) and hours by job. Field crew get only their own |
 | GET | `/api/time/now` | Owner and office only. Who's on the clock right now |
-| GET | `/api/time/export` | Owner and office only. The same time as a CSV file for payroll |
+| GET | `/api/time/export` | Owner and office only. The same time as a CSV file for payroll, with where each clock in and out happened |
+| PUT | `/api/clock-location` | Owner only. Turn location at clock in and out on or off for the company (`on`) |
+| POST | `/api/me/location-notice` | Records that you read and accepted the notice about location at clock in and out (kept from the first time) |
+| PUT | `/api/projects/{id}/site` | Owner and office only. The job site pin: `latitude` and `longitude`, or neither to remove it |
 | POST | `/api/time` | Owner and office only. Add time by hand: `userId`, `projectId`, `clockIn`, `clockOut`, `breakMinutes`, `notes` |
 | PUT, DELETE | `/api/time/{id}` | Owner and office only. Fix or delete time (not once it's approved) |
 | POST | `/api/time/approve` | Owner and office only. Approve `entryIds`, or unapprove them with `"approved": false` |
@@ -117,7 +120,7 @@ All endpoints except sign up and log in need `Authorization: Bearer <token>`. Ev
 | GET | `/api/portal/{code}/photos/{id}` | No login. A photo from the job's daily logs, when the job shares them |
 | POST | `/api/portal/{code}/estimates/{id}/approve` | No login. The customer approves a sent estimate or change order: `name`, `agree: true` and the `updatedAt` they were looking at |
 | POST | `/api/portal/{code}/estimates/{id}/decline` | No login. The customer declines it: `name`, optional `note`, and `updatedAt` |
-| GET | `/api/me` | Who is logged in: name, email, role and company |
+| GET | `/api/me` | Who is logged in: name, email, role and company, whether the company records location at clock in and out (`clockLocation`) and when they accepted the notice about it (`locationNoticeAt`) |
 | GET | `/api/team` | Everyone on the team, plus invites that haven't been used yet. Field crew get only names and roles |
 | POST | `/api/team/invites` | Owner only. Invite someone by name, email and role; returns a one-time join code. With `sendEmail: true` (and email on) the join link is also emailed, in `lang` `en` or `es`; `emailed` says whether it was |
 | DELETE | `/api/team/invites/{id}` | Owner only. Cancel an invite |
@@ -226,6 +229,17 @@ Clocking in or out on a phone without signal is saved on the phone and sent when
 When email is on, anyone still on the clock 12 hours after clocking in (usually because they forgot to clock out) gets a reminder email, and so do the owners and office, once per shift. The email is in English with Spanish below, and asks them to clock out and tell the office when they really stopped. The app shows the same warning on that person's clock and flags them in "On the clock now". `Reminders__ClockedInHours` (12) and `Reminders__CheckSeconds` (300, how often it looks) change it.
 
 Time is a payroll record, so it stays when a job is deleted (it keeps the job's name) and when someone leaves the team (if they were on the clock, they're clocked out then). Clocking in and out, fixes and approvals show in the office's activity feed, not the field crew's.
+
+### Location at clock in and out
+
+Off until the owner turns it on (Team tab). When it's on, the app asks the phone where it is at the moment someone clocks in, clocks out or switches jobs, and saves that spot with the time. Location is never taken at any other time, and while it's off the API throws away any location it's sent.
+
+- **The notice.** The first time someone clocks in after it's turned on, they see a notice (English or Spanish) explaining what's recorded and why, before their phone asks for permission. They can clock in without location; the office then sees "No location". Accepting is recorded (`locationNoticeAt`).
+- **The job site pin.** On each job, the owner or office sets where the job is: standing at the job ("use my location"), from the last clock-in there, or by pasting a Google Maps link or latitude and longitude.
+- **What the office sees.** Each shift on the Time tab shows where it was clocked in and out ("at the job", or how far from the pin, linked to a map). More than a quarter mile from the pin (allowing for how accurate the phone was) is flagged, and "On the clock now" marks anyone who clocked in away from the job. The payroll download has a clock-in and clock-out location column. Field crew see only their own.
+- **No location** says why: the person turned it down, or the phone couldn't find its location. Time added by hand by the office has none.
+
+In California, tell workers in writing that location is recorded at clock in and out, and why; have a lawyer check the wording. The location is a payroll record like the rest of the time and is included in "Download everything".
 
 ## Phone app and bad signal
 

@@ -14,6 +14,11 @@ public class Account
     // The days of the week the company works, one bit per day: Sunday is bit
     // 0, Monday bit 1 ... Saturday bit 6. Monday to Friday by default.
     public int WorkDays { get; set; } = WorkWeek.MondayToFriday;
+
+    // Whether phones record where they are when someone clocks in, clocks out
+    // or switches jobs (only at that moment, never in between). Off until the
+    // owner turns it on; see ClockLocations.
+    public bool ClockLocation { get; set; }
 }
 
 // What a team member is allowed to do. Owner: everything, including the team.
@@ -30,6 +35,10 @@ public class User
     [JsonIgnore] public string PasswordHash { get; set; } = "";
     public UserRole Role { get; set; } = UserRole.Owner;
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+
+    // When they read and accepted the notice about location at clock in and
+    // out. Their phone isn't asked for its location before that.
+    public DateTime? LocationNoticeAt { get; set; }
 }
 
 // An invitation for someone to join a company. The owner shares a join link
@@ -82,6 +91,11 @@ public class Project
     // The field crew who work this job. Field crew only see the jobs they're
     // on: on this list, managing it, or with something on its schedule (see Crew).
     public List<Guid> CrewIds { get; set; } = new();
+
+    // Where the job site is, set by the office, to tell whether someone
+    // clocked in at the job (see ClockLocations). Empty until it's set.
+    public double? SiteLatitude { get; set; }
+    public double? SiteLongitude { get; set; }
 }
 
 public class DailyLog
@@ -293,6 +307,22 @@ public class TimeEntry
     public string? EditedBy { get; set; }
     // When the "still clocked in" email went out, so it's sent once per shift (see ClockReminders).
     public DateTime? ReminderSentAt { get; set; }
+
+    // Where the phone was at clock in and at clock out, when the company has
+    // location turned on (see ClockLocations): the spot, how sure the phone was
+    // (meters) and how far it was from the job site pin (meters, when the job
+    // has one). When the phone gave no location, *LocationMissing says why:
+    // "denied", "unavailable" or "timeout". All empty for time added by hand.
+    public double? InLatitude { get; set; }
+    public double? InLongitude { get; set; }
+    public int? InAccuracy { get; set; }
+    public int? InDistance { get; set; }
+    public string? InLocationMissing { get; set; }
+    public double? OutLatitude { get; set; }
+    public double? OutLongitude { get; set; }
+    public int? OutAccuracy { get; set; }
+    public int? OutDistance { get; set; }
+    public string? OutLocationMissing { get; set; }
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
     public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
 
@@ -369,8 +399,14 @@ public record NonWorkdayRequest(DateOnly? Date, string? Name);
 // Clocking in, or switching jobs (BreakMinutes then goes on the job being left).
 // At is when it happened, for a clock-in or clock-out saved on a phone without
 // signal and sent later. Left out, it's now.
-public record ClockInRequest(Guid? ProjectId, string? Notes, int? BreakMinutes = null, DateTime? At = null);
-public record ClockOutRequest(int? BreakMinutes, string? Notes, DateTime? At = null);
+public record ClockInRequest(Guid? ProjectId, string? Notes, int? BreakMinutes = null, DateTime? At = null, ClockLocation? Location = null);
+public record ClockOutRequest(int? BreakMinutes, string? Notes, DateTime? At = null, ClockLocation? Location = null);
+// Where the phone was when clocking in or out, or why it couldn't say
+// (Missing: "denied", "unavailable" or "timeout"). Accuracy is in meters.
+public record ClockLocation(double? Latitude, double? Longitude, double? Accuracy, string? Missing);
+public record ClockLocationSettingRequest(bool On);
+// A job site pin; both empty clears it.
+public record JobSiteRequest(double? Latitude, double? Longitude);
 // Time added or fixed by the office. ClockOut can be left empty only on time
 // that's still on the clock.
 public record TimeEntryRequest(Guid? UserId, Guid? ProjectId, DateTime? ClockIn, DateTime? ClockOut, int? BreakMinutes, string? Notes);
